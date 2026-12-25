@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.1.1-alpha.1] - 2026-12-25
+
+- OIDC trusted-publishing validation prerelease only: published to the `next` npm dist-tag via GitHub Actions OIDC to validate the Trusted Publisher configuration; `latest` and stable `main` remain on `0.1.0`. No functional changes.
+
 ## [0.1.0] - 2026-12-25
 
 首个公开发布版本 / Initial public release.
