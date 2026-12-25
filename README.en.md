@@ -27,6 +27,20 @@ Priority order: **Global blacklist > Preset Off > On-demand > Always-on**. `run_
 4. Unlocked tools stay unlocked for the rest of that session — restored automatically on resume/fork/restart and kept across context compaction by folding existing `tool/call` and `tool/result` session log events (no custom session events written).
 5. Matching `tool:*` / `mcp:*` system prompt guidance sections are masked only inside that Agent's scope while tools are off/folded and restored automatically when loaded.
 
+## Screenshots
+
+- **Sticky save bar and collapsible guide**: understand the four modes in 30 seconds.
+
+  ![Sticky save bar and guide](docs/assets/01-overview-guide.png)
+
+- **Preset selector and clickable stat cards**: click a card to filter and scroll to matching tools.
+
+  ![Preset selector and stat cards](docs/assets/02-preset-stats.png)
+
+- **Tool list grouped by plugin package**: localized plugin names and descriptions, package enablement badges and bulk actions.
+
+  ![Tool list by plugin package](docs/assets/03-plugin-categories.png)
+
 ## Installation
 
 From npm:
