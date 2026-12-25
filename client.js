@@ -1,0 +1,1226 @@
+window.__ModuleLoader__.load({
+  id: 'dsh-tool-policy-manager',
+  factory(require) {
+    const React = require('react')
+    const h = React.createElement
+    const NS = 'toolPolicy'
+    const ENTRY_NS = 'tool-policy'
+
+    const ZH = {
+      nav: '工具策略',
+      title: '工具策略管理',
+      versionTag: '0.1.0',
+      subtitle: '按预设分别管理工具：常驻（直接给模型完整参数）、按需（平时只给一句话目录，模型用 load_tools 按需加载）、关闭（本预设禁用）、全局黑名单（所有预设硬封死）。所有修改先进入草稿，点「保存并应用」后立即生效并长期保存。',
+      guideTitle: '30 秒看懂：常驻 / 按需 / 关闭 / 全局黑名单',
+      guideCollapse: '收起说明',
+      guideExpand: '展开使用说明',
+      guideAlwaysTitle: '常驻（默认）',
+      guideAlwaysText: '每轮对话都把工具的完整参数说明发给模型，模型直接可调用。适合高频、几乎每个任务都会用到的工具。',
+      guideOndemandTitle: '按需（懒加载）',
+      guideOndemandText: '平时只把「工具名 + 一句话功能」列在 load_tools 工具的目录里（省掉完整参数说明的 token）。模型需要时自己调用 load_tools 加载完整参数，随后就能直接调用该工具。',
+      guideClosedTitle: '关闭',
+      guideClosedText: '只在这个预设里彻底隐藏且禁止调用。适合某个预设永远用不到的工具。',
+      guideGlobalTitle: '全局黑名单',
+      guideGlobalText: '在所有预设、所有会话里硬封死，优先级最高（设为常驻或按需也不会放行）。适合任何预设都不用的插件工具。',
+      guideWhyName: '为什么按需加载工具叫 load_tools：名字直译就是「加载工具进上下文」，模型一看就明白调用它会获得新工具，而不是只能看一眼列表。',
+      guideStepsTitle: '三步上手（以网页工具为例）',
+      guideStep1: '① 在下方「工具列表」把 web_search、web_fetch 右侧下拉改为「模式：按需」（也可以点 web 插件分类头上的「整包按需」）。',
+      guideStep2: '② 点最上方吸顶栏右侧「保存并应用」。',
+      guideStep3: '③ 到该预设的会话里提一个需要联网查资料的问题。模型会从按需目录认出 web_search，先调 load_tools({ names: ["web_search", "web_fetch"] }) 加载，下一步直接调用 web_search。已加载的工具在本会话内持续有效。',
+      guideBlacklistTip: '全局黑名单在哪操作：在下方工具行点「拉黑」、或在分类头点「整包拉黑」即可加入；点上方「全局黑名单」统计卡（或下方「全局黑名单」标签）集中查看所有已拉黑工具，再用「移出黑名单 / 整包移出黑名单」恢复。全部统计卡点击后都会自动滚动到下方列表。',
+      refreshCatalog: '刷新工具目录',
+      refreshing: '刷新中…',
+      discard: '放弃更改',
+      save: '保存并应用',
+      saving: '保存中…',
+      dirtyBadge: '有未保存的更改',
+      cleanBadge: '已保存',
+      saveOk: '已保存并应用（立即生效，已写入配置长期保存）',
+      saveFail: '保存失败：',
+      globalTitle: '全局黑名单（所有预设统一封死）',
+      globalHint: '优先级最高，对所有预设生效。点击某个标签可在下方工具列表中定位查看；点 × 把它移出黑名单。手动填的名字即使暂未加载也会在这里列出。',
+      globalPlaceholder: '输入要全局封禁的工具名（如 dsh_feedback）',
+      addBtn: '添加',
+      fillDefault: '填入默认 4 项',
+      viewInList: '在下方列表查看这 {n} 项 →',
+      jumpToList: '跳转到下方列表',
+      presetSelectTitle: '选择要配置的预设（各预设策略互相独立）：',
+      clickToFilter: '点击卡片筛选下方列表（自动滚动到工具列表）',
+      statAlways: '常驻工具',
+      statOndemand: '按需工具',
+      statClosed: '已关闭',
+      statGlobal: '全局黑名单',
+      statUnloaded: '工具未启用',
+      statOndemandSub: '平时只给一句话目录，模型调 load_tools 加载',
+      statAlwaysSub: '模型每轮可见完整参数',
+      statClosedSub: '本预设彻底隐藏并拦截调用',
+      statGlobalSub: '所有预设统一封死',
+      statUnloadedSub: '含插件未启用，以及插件已启用但工具未开启的工具',
+      ondemandSummary: '当前预设按需列表：{n} 个工具（模型通过 load_tools 按需加载）',
+      clearOndemand: '清空按需列表（全部恢复常驻）',
+      catalogTitle: '工具列表（当前预设：{preset}）',
+      searchPlaceholder: '搜索工具名、描述或包名…',
+      viewPlugin: '按插件分类',
+      viewFlat: '平铺展示',
+      expandAll: '全部展开',
+      collapseAll: '全部收起',
+      tabAll: '全部',
+      tabAlways: '常驻',
+      tabOndemand: '按需',
+      tabDisabled: '关闭',
+      tabGlobal: '全局黑名单',
+      tabUnloaded: '工具未启用',
+      modeAlways: '常驻',
+      modeOndemand: '按需',
+      modeOff: '关闭',
+      modeLabelPrefix: '模式：',
+      statusGlobal: '全局黑名单',
+      statusClosed: '本预设关闭',
+      statusOndemand: '按需',
+      statusAlways: '常驻',
+      statusUnloaded: '插件未启用',
+      statusPkgOff: '工具未启用',
+      unlockedLiveTag: '有会话已加载',
+      unblockGlobal: '移出黑名单',
+      blacklistBtn: '拉黑',
+      pkgClose: '整包关闭',
+      pkgOndemand: '整包按需',
+      pkgAlways: '整包恢复常驻',
+      pkgBlacklist: '整包拉黑',
+      pkgUnblacklist: '整包移出黑名单',
+      runCodeTip: 'PTC 入口（保留）',
+      emptyRows: '当前筛选条件下没有工具。',
+      footerNote: '说明：「按需」工具一旦在某会话中被模型通过 load_tools 加载，就在该会话剩余时间内保持可用（重启/恢复会话也会根据会话记录自动恢复）。修改只影响对应预设的会话；所有配置优先级为：全局黑名单 > 本预设关闭 > 按需 > 常驻。',
+      loadedToolsTip: '提示词说明段落也会随工具收起而自动隐藏、随加载恢复。',
+      otherToolsPkg: '其他工具',
+      allPackages: '全部插件包',
+      clearSearch: '清空搜索词',
+      clearPkgFilter: '清除插件筛选',
+      resetFiltersAria: '重置筛选条件',
+      resetFiltersTitle: '重置筛选条件：清空搜索词和插件包筛选，切回「全部」标签',
+      loadingCatalog: '正在加载工具列表…',
+      catalogLoadErr: '加载工具目录失败：',
+      presetIdInfo: '当前预设 ID：{id} · 预设候选工具 {n} 个',
+      toolCountUnit: '{n} 个工具',
+      backTopTitle: '回到设置页顶部',
+      backTopText: '↑ 回到顶部',
+      pkgChipTip: '插件：{pkg}（点击按该插件筛选，再次点击取消）',
+      blacklistBtnTip: '加入全局黑名单（所有预设封死），点顶部保存后生效',
+      pkgOffTip: '插件已启用，但这个工具未向模型开放（可能是插件自身配置未开启该工具，或当前预设未包含）',
+      pluginOffTip: '插件未启用（未在 Loader 中运行），该工具不会被模型使用',
+      pkgHeaderOffTip: '该插件未启用（Loader 中未运行），这里的工具不会被模型使用',
+      statusPluginOn: '插件已启用',
+      bulkCloseTip: '把本分类工具设为关闭（本预设彻底隐藏）',
+      bulkOndemandTip: '把本分类工具设为按需（模型用 load_tools 按需加载）',
+      bulkAlwaysTip: '把本分类工具恢复为常驻（自动跳过 run_code）',
+      bulkBlacklistTip: '把本分类所有工具加入全局黑名单（自动跳过 run_code）',
+      bulkUnblacklistTip: '把本分类工具从全局黑名单中移出（自动跳过 run_code）',
+      bulkUnblacklistOk: '已把本分类 {n} 个工具移出全局黑名单草稿，点顶部「保存并应用」后生效。',
+      bulkUnblacklistNone: '本分类工具当前不在全局黑名单中。',
+      blacklistEmpty: '没有可加入黑名单的工具。',
+      blacklistAlready: '这些工具已经都在全局黑名单里了。',
+      blacklistOneOk: '已把 {name} 加入全局黑名单草稿，点顶部「保存并应用」后生效。',
+      blacklistManyOk: '已把 {n} 个工具加入全局黑名单草稿，点顶部「保存并应用」后生效。',
+      saveUnsupported: '当前环境不支持配置写入',
+      saveRefused: '配置写入被拒绝（控制器返回失败），请重试',
+    }
+
+    const EN = {
+      nav: 'Tool Policy',
+      title: 'Tool Policy',
+      versionTag: '0.1.0',
+      subtitle: 'Manage tools per preset: Always-on (full schemas sent every turn), On-demand (only a one-line catalog until the model loads them via load_tools), Off (disabled in this preset), and Global blacklist (hard-blocked in every preset). Edits are kept as a draft until you click Save & Apply.',
+      guideTitle: '30-second guide: Always-on / On-demand / Off / Global blacklist',
+      guideCollapse: 'Hide guide',
+      guideExpand: 'Show guide',
+      guideAlwaysTitle: 'Always-on (default)',
+      guideAlwaysText: 'Full parameter schemas are sent to the model every turn and can be called directly. Best for high-frequency tools used in almost every task.',
+      guideOndemandTitle: 'On-demand (lazy-loaded)',
+      guideOndemandText: 'Only "tool name + one-line summary" is listed in the load_tools catalog (saving schema tokens). When needed, the model calls load_tools to load full schemas and then calls the tool directly.',
+      guideClosedTitle: 'Off',
+      guideClosedText: 'Completely hidden and blocked in this preset only. Best for tools a preset never needs.',
+      guideGlobalTitle: 'Global blacklist',
+      guideGlobalText: 'Hard-blocked across all presets and sessions with top priority (cannot be re-enabled as Always-on or On-demand). Best for plugin tools you never want to expose.',
+      guideWhyName: 'Why the loader tool is named load_tools: the name literally says "load tools into context", making it obvious to the model that calling it unlocks tools rather than just listing them.',
+      guideStepsTitle: 'Three steps to get started (web tools example)',
+      guideStep1: '1. In the Tool List below, switch the dropdown on web_search and web_fetch to "Mode: On-demand" (or click "Set package on-demand" on the web plugin category header).',
+      guideStep2: '2. Click "Save & Apply" in the sticky bar at the top.',
+      guideStep3: '3. Ask a web-research question in a session on this preset. The model recognizes web_search from the on-demand catalog, calls load_tools({ names: ["web_search", "web_fetch"] }) first, then calls web_search directly. Loaded tools stay available for the rest of that session.',
+      guideBlacklistTip: 'Where to manage the global blacklist: click "Blacklist" on any tool row or on a category header; click the "Global blacklist" stat card above (or the filter tab below) to view all blacklisted tools and restore them with "Unblock / Unblock package". Every stat card scrolls to the list automatically.',
+      refreshCatalog: 'Refresh tools',
+      refreshing: 'Refreshing…',
+      discard: 'Discard changes',
+      save: 'Save & Apply',
+      saving: 'Saving…',
+      dirtyBadge: 'Unsaved changes',
+      cleanBadge: 'Saved',
+      saveOk: 'Saved & applied (takes effect immediately and persisted)',
+      saveFail: 'Save failed: ',
+      globalTitle: 'Global blacklist (all presets)',
+      globalHint: 'Highest priority across all presets.',
+      globalPlaceholder: 'Enter a tool name to ban globally',
+      addBtn: 'Add',
+      fillDefault: 'Fill defaults',
+      viewInList: 'View {n} item(s) below →',
+      jumpToList: 'Jump to list',
+      presetSelectTitle: 'Choose a preset to configure (each preset is independent):',
+      clickToFilter: 'Click a card to filter the list below (auto-scrolls to tool list)',
+      statAlways: 'Always-on',
+      statOndemand: 'On-demand',
+      statClosed: 'Off',
+      statGlobal: 'Global blacklist',
+      statUnloaded: 'Not enabled',
+      statOndemandSub: 'One-line catalog only until model calls load_tools',
+      statAlwaysSub: 'Full schemas visible to the model every turn',
+      statClosedSub: 'Hidden and blocked in this preset',
+      statGlobalSub: 'Blocked uniformly in all presets',
+      statUnloadedSub: 'Tools from inactive plugins or not enabled by plugin settings / preset',
+      ondemandSummary: 'Current preset on-demand list: {n} tools (model loads them via load_tools)',
+      clearOndemand: 'Clear on-demand list (restore all to Always-on)',
+      catalogTitle: 'Tool List (Preset: {preset})',
+      searchPlaceholder: 'Search tool name, description or plugin…',
+      viewPlugin: 'By plugin',
+      viewFlat: 'Flat view',
+      expandAll: 'Expand all',
+      collapseAll: 'Collapse all',
+      tabAll: 'All',
+      tabAlways: 'Always-on',
+      tabOndemand: 'On-demand',
+      tabDisabled: 'Off',
+      tabGlobal: 'Blacklist',
+      tabUnloaded: 'Not enabled',
+      modeAlways: 'Always-on',
+      modeOndemand: 'On-demand',
+      modeOff: 'Off',
+      modeLabelPrefix: 'Mode: ',
+      statusGlobal: 'Global blacklist',
+      statusClosed: 'Off in preset',
+      statusOndemand: 'On-demand',
+      statusAlways: 'Always-on',
+      statusUnloaded: 'Plugin inactive',
+      statusPkgOff: 'Tool not enabled',
+      unlockedLiveTag: 'Loaded in session',
+      unblockGlobal: 'Unblock',
+      blacklistBtn: 'Blacklist',
+      pkgClose: 'Set package Off',
+      pkgOndemand: 'Set package on-demand',
+      pkgAlways: 'Set package Always-on',
+      pkgBlacklist: 'Blacklist package',
+      pkgUnblacklist: 'Unblock package',
+      runCodeTip: 'PTC entry (reserved)',
+      emptyRows: 'No tools match the current filters.',
+      footerNote: 'Note: once an "On-demand" tool is loaded via load_tools in a session, it stays available for the rest of that session (also restored on restart/resume from the session log). Priority: Global blacklist > Preset Off > On-demand > Always-on.',
+      loadedToolsTip: 'Prompt guidance sections are hidden when tools are folded and restored when loaded.',
+      otherToolsPkg: 'Other tools',
+      allPackages: 'All plugins',
+      clearSearch: 'Clear search',
+      clearPkgFilter: 'Clear plugin filter',
+      resetFiltersAria: 'Reset filters',
+      resetFiltersTitle: 'Reset filters: clear search and plugin filter and switch to "All"',
+      loadingCatalog: 'Loading tools…',
+      catalogLoadErr: 'Failed to load tool catalog: ',
+      presetIdInfo: 'Preset ID: {id} · {n} candidate tools',
+      toolCountUnit: '{n} tools',
+      backTopTitle: 'Back to top',
+      backTopText: '↑ Top',
+      pkgChipTip: 'Plugin: {pkg} (click to filter by this plugin, click again to clear)',
+      blacklistBtnTip: 'Add to global blacklist (all presets); click Save & Apply to take effect',
+      pkgOffTip: 'Plugin is enabled, but this tool is not exposed to the model (may be off in plugin settings or not included by this preset)',
+      pluginOffTip: 'Plugin is not active (not running in loader); this tool is not available to the model',
+      pkgHeaderOffTip: 'Plugin is not active (not running in loader); tools here are not used by the model',
+      statusPluginOn: 'Plugin enabled',
+      bulkCloseTip: 'Set tools in this category to Off (hidden in this preset)',
+      bulkOndemandTip: 'Set tools in this category to On-demand (model loads via load_tools)',
+      bulkAlwaysTip: 'Restore tools in this category to Always-on (skips run_code)',
+      bulkBlacklistTip: 'Add all tools in this category to global blacklist (skips run_code)',
+      bulkUnblacklistTip: 'Remove tools in this category from global blacklist (skips run_code)',
+      bulkUnblacklistOk: 'Removed {n} tools in this category from global blacklist draft. Click Save & Apply to apply.',
+      bulkUnblacklistNone: 'No tools in this category are currently on the global blacklist.',
+      blacklistEmpty: 'No tools to add to the blacklist.',
+      blacklistAlready: 'These tools are already on the global blacklist.',
+      blacklistOneOk: 'Added {name} to global blacklist draft. Click Save & Apply to apply.',
+      blacklistManyOk: 'Added {n} tools to global blacklist draft. Click Save & Apply to apply.',
+      saveUnsupported: 'Settings write is not supported in this environment',
+      saveRefused: 'Settings write was refused (controller returned failure), please retry',
+    }
+
+    const EMPTY_LOCALE_SNAP = Object.freeze({ active: '' })
+    const EMPTY_CONTROLLER_SNAP = Object.freeze({ value: null, revision: 0 })
+    const OTHER_PKG = '__other_tools__'
+    const CJK_RE = /[\u3400-\u9fff]/
+    const hasCJK = (s) => CJK_RE.test(String(s || ''))
+
+    function pickChineseDesc(text) {
+      const s = String(text || '').trim()
+      if (!s || !hasCJK(s)) return ''
+      const parts = s.split(/\s*[|·]\s*/).map((p) => p.trim()).filter(Boolean)
+      const zhParts = parts.filter((p) => hasCJK(p))
+      if (zhParts.length > 0 && zhParts.length < parts.length) return zhParts.join(' · ')
+      return s
+    }
+
+    const styles = {
+      page: { display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 1160, color: 'var(--dsw-alias-label-primary)' },
+      stickyBar: { position: 'sticky', top: 0, zIndex: 30, background: 'transparent' },
+      stickyInner: {
+        background: 'var(--dsw-alias-bg-layer-1)',
+        border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 12,
+        padding: '9px 14px', boxShadow: '0 6px 18px rgba(0, 0, 0, 0.22)',
+        display: 'flex', flexDirection: 'column', gap: 6,
+      },
+      backTopBtn: {
+        position: 'fixed', right: 28, bottom: 28, zIndex: 50,
+        padding: '9px 15px', borderRadius: 22,
+        border: '1px solid var(--dsw-alias-brand-primary)',
+        background: 'var(--dsw-alias-bg-layer-2)', color: 'var(--dsw-alias-label-primary)',
+        fontSize: 12.5, fontWeight: 600, cursor: 'pointer', boxShadow: '0 4px 14px rgba(0,0,0,0.25)',
+      },
+      card: {
+        border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 12, padding: 14,
+        background: 'var(--dsw-alias-bg-layer-1)', display: 'flex', flexDirection: 'column', gap: 10,
+      },
+      guideCard: {
+        border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 12, padding: '12px 14px',
+        background: 'var(--dsw-alias-bg-layer-2)', display: 'flex', flexDirection: 'column', gap: 10,
+      },
+      subTitle: { margin: 0, fontSize: 14.5, fontWeight: 600 },
+      hint: { margin: 0, fontSize: 12, lineHeight: 1.65, color: 'var(--dsw-alias-label-secondary)' },
+      row: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+      btn: {
+        padding: '6px 12px', borderRadius: 8, fontSize: 12.5, cursor: 'pointer',
+        border: '1px solid var(--dsw-alias-border-l2)', background: 'var(--dsw-alias-bg-layer-2)', color: 'var(--dsw-alias-label-primary)',
+      },
+      primaryBtn: {
+        padding: '6px 14px', borderRadius: 8, fontSize: 12.5, cursor: 'pointer', fontWeight: 600,
+        border: '1px solid var(--dsw-alias-brand-primary)', background: 'var(--dsw-alias-bg-layer-2)', color: 'var(--dsw-alias-brand-primary)',
+      },
+      input: {
+        padding: '6px 10px', borderRadius: 8, border: '1px solid var(--dsw-alias-border-l2)',
+        background: 'var(--dsw-alias-bg-layer-2)', color: 'var(--dsw-alias-label-primary)', fontSize: 12.5,
+      },
+      select: {
+        padding: '5px 10px', borderRadius: 8, border: '1px solid var(--dsw-alias-border-l2)',
+        background: 'var(--dsw-alias-bg-layer-2)', color: 'var(--dsw-alias-label-primary)', fontSize: 12.5, cursor: 'pointer',
+      },
+      badge: {
+        display: 'inline-flex', alignItems: 'center', padding: '2px 8px', borderRadius: 6, fontSize: 11.5,
+        border: '1px solid var(--dsw-alias-border-l2)', background: 'var(--dsw-alias-bg-layer-2)', color: 'var(--dsw-alias-label-secondary)',
+      },
+      tab: {
+        padding: '6px 12px', borderRadius: 8, fontSize: 12.5, cursor: 'pointer',
+        border: '1px solid var(--dsw-alias-border-l2)', background: 'transparent', color: 'var(--dsw-alias-label-secondary)',
+      },
+      tabActive: { background: 'var(--dsw-alias-bg-layer-2)', color: 'var(--dsw-alias-label-primary)', border: '1px solid var(--dsw-alias-brand-primary)', fontWeight: 600 },
+      statGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: 10 },
+      statCard: { border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 10, padding: '10px 12px', background: 'var(--dsw-alias-bg-layer-2)', display: 'flex', flexDirection: 'column', gap: 4, color: 'var(--dsw-alias-label-primary)' },
+      toolRow: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '10px 12px', borderBottom: '1px solid var(--dsw-alias-border-l1)', flexWrap: 'wrap' },
+      toolMeta: { display: 'flex', flexDirection: 'column', gap: 5, minWidth: 220, flex: 1 },
+      toolName: { fontFamily: 'ui-monospace, SFMono-Regular, Consolas, monospace', fontSize: 12.5, fontWeight: 600 },
+      toolDesc: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', lineHeight: 1.5, wordBreak: 'break-word' },
+      pkgGroupCard: { border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 10, overflow: 'hidden' },
+      pkgGroupHead: { display: 'flex', flexDirection: 'column', alignItems: 'stretch', justifyContent: 'flex-start', gap: 8, padding: '8px 12px', background: 'var(--dsw-alias-bg-layer-2)', borderBottom: '1px solid var(--dsw-alias-border-l2)' },
+      mono: { fontFamily: 'ui-monospace, SFMono-Regular, Consolas, monospace', fontSize: 12, fontWeight: 600 },
+    }
+
+    const normalizeStrings = (value) => Array.isArray(value)
+      ? [...new Set(value.map((item) => String(item ?? '').trim()).filter((item) => item && item !== 'run_code'))]
+      : []
+
+    function globMatch(name, pattern) {
+      if (typeof pattern !== 'string' || !pattern) return false
+      if (!pattern.includes('*') && !pattern.includes('?')) return name === pattern
+      let out = '^'
+      for (const ch of pattern) {
+        if (ch === '*') out += '.*'
+        else if (ch === '?') out += '.'
+        else out += ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      }
+      try { return new RegExp(out + '$').test(name) } catch { return false }
+    }
+
+    function matchesAny(name, patterns) {
+      return Array.isArray(patterns) && patterns.some((p) => globMatch(name, p))
+    }
+
+    /**
+     * Flat per-preset policy { ondemand, disabled } with legacy group migration.
+     * poolNames (optional) expands legacy patterns so nothing configured is lost.
+     */
+    function normalizePresetClient(raw, poolNames = []) {
+      if (!raw || typeof raw !== 'object') return { ondemand: [], disabled: [] }
+      const disabled = new Set(normalizeStrings(raw.disabled))
+      const ondemand = new Set(normalizeStrings(raw.ondemand))
+      if (Array.isArray(raw.groups)) {
+        for (const g of raw.groups) {
+          if (!g || typeof g !== 'object') continue
+          const loading = g.loading === 'off' ? 'off' : (g.loading === 'always' ? 'always' : 'ondemand')
+          const members = new Set(normalizeStrings(g.tools))
+          if (Array.isArray(g.patterns) && poolNames.length > 0) {
+            for (const n of poolNames) if (n !== 'run_code' && matchesAny(n, g.patterns)) members.add(n)
+          }
+          for (const m of members) {
+            if (loading === 'off') { disabled.add(m); ondemand.delete(m) }
+            else if (loading === 'ondemand') { if (!disabled.has(m)) ondemand.add(m) }
+            else ondemand.delete(m)
+          }
+          for (const m of normalizeStrings(g.disabled)) { disabled.add(m); ondemand.delete(m) }
+        }
+      }
+      for (const d of disabled) ondemand.delete(d)
+      return { ondemand: [...ondemand].sort(), disabled: [...disabled].sort() }
+    }
+
+    function cleanPresetsForSave(presetsDraft, poolByPreset = {}) {
+      const out = {}
+      for (const [pid, raw] of Object.entries(presetsDraft || {})) {
+        if (!raw || typeof raw !== 'object') continue
+        const n = normalizePresetClient(raw, poolByPreset[pid] || [])
+        if (n.ondemand.length === 0 && n.disabled.length === 0) continue
+        const item = {}
+        if (n.ondemand.length > 0) item.ondemand = n.ondemand
+        if (n.disabled.length > 0) item.disabled = n.disabled
+        out[pid] = item
+      }
+      return out
+    }
+
+    function stableServerSnapshot(value, poolByPreset = {}) {
+      return JSON.stringify({
+        deny: normalizeStrings(value?.deny),
+        presets: cleanPresetsForSave(value?.presets || {}, poolByPreset),
+      })
+    }
+
+    function apiEndpoint(name) {
+      try { return new URL(`api/tool-policy/${name}`, document.baseURI).toString() } catch { return `/api/tool-policy/${name}` }
+    }
+
+    async function fetchCatalog(force) {
+      const res = await fetch(apiEndpoint('catalog'), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ force: Boolean(force) }),
+        signal: AbortSignal.timeout(20000),
+      })
+      const data = await res.json().catch(() => null)
+      if (!res.ok || !data?.ok) throw new Error(data?.error || `HTTP ${res.status}`)
+      return data
+    }
+
+    function fmtTok(n) { return `~${Number(n || 0).toLocaleString()} tok` }
+
+    function ToolPolicyPage(props) {
+      const localeRt = props.localeRuntime || null
+      const localeSnap = React.useSyncExternalStore(
+        React.useCallback((cb) => (localeRt && typeof localeRt.subscribe === 'function' ? localeRt.subscribe(cb) : () => {}), [localeRt]),
+        React.useCallback(() => (localeRt && typeof localeRt.getSnapshot === 'function' ? localeRt.getSnapshot() : EMPTY_LOCALE_SNAP), [localeRt]),
+      )
+      const activeLocale = String(localeSnap?.active || '')
+      const isZh = activeLocale ? activeLocale.toLowerCase().startsWith('zh') : true
+      const boundT = React.useMemo(() => (localeRt && typeof localeRt.bind === 'function' ? localeRt.bind(NS) : null), [localeRt])
+
+      const t = (key, params) => {
+        let s
+        if (typeof props.t === 'function') {
+          const v = props.t(key)
+          if (typeof v === 'string' && v !== key) s = v
+        }
+        if (s === undefined && boundT) {
+          const v = boundT(key)
+          if (typeof v === 'string' && v !== key) s = v
+        }
+        if (s === undefined) s = (isZh ? ZH[key] : (EN[key] ?? ZH[key])) ?? key
+        if (params) for (const [k, v] of Object.entries(params)) s = String(s).replaceAll(`{${k}}`, String(v))
+        return s
+      }
+
+      const resolveLocalized = (obj) => {
+        if (!obj) return ''
+        if (typeof obj === 'string') return obj
+        if (typeof obj !== 'object') return ''
+        if (localeRt && typeof localeRt.resolveText === 'function') {
+          try { return localeRt.resolveText(obj) || '' } catch { /* fallback */ }
+        }
+        const baseLang = activeLocale.split('-')[0]
+        return obj[activeLocale] || obj[baseLang] || (isZh ? (obj.zh || obj.en) : (obj.en || obj.zh)) || ''
+      }
+
+      // fallbackController subscribes to the live config mirror store; prefer it over static props.form.state.
+      const controller = props.fallbackController
+      const controllerSnap = React.useSyncExternalStore(
+        React.useCallback((cb) => (controller ? controller.subscribe(cb) : () => {}), [controller]),
+        React.useCallback(() => (controller ? controller.getSnapshot() : EMPTY_CONTROLLER_SNAP), [controller]),
+      )
+      const snap = controllerSnap || (props.form?.state ? props.form.state : { value: {}, revision: 0 })
+      const [savedOverride, setSavedOverride] = React.useState(null)
+      const serverVal = savedOverride || snap?.value || {}
+
+      const [catalog, setCatalog] = React.useState(null)
+      const poolByPreset = React.useMemo(() => {
+        const map = {}
+        if (catalog?.presetTools) {
+          for (const [pid, list] of Object.entries(catalog.presetTools)) map[pid] = (list || []).map((r) => r.name).filter(Boolean)
+        }
+        return map
+      }, [catalog])
+
+      const serverKey = stableServerSnapshot(serverVal, poolByPreset)
+      const [draftDeny, setDraftDeny] = React.useState(() => normalizeStrings(serverVal.deny))
+      const [draftPresets, setDraftPresets] = React.useState(() => {
+        const raw = serverVal.presets && typeof serverVal.presets === 'object' ? JSON.parse(JSON.stringify(serverVal.presets)) : {}
+        return raw
+      })
+      const [saving, setSaving] = React.useState(false)
+      const [notice, setNotice] = React.useState(null)
+      const [showGuide, setShowGuide] = React.useState(true)
+
+      const [catalogLoading, setCatalogLoading] = React.useState(false)
+      const [catalogErr, setCatalogErr] = React.useState('')
+      const [activePresetId, setActivePresetId] = React.useState('')
+
+      const [query, setQuery] = React.useState('')
+      const [statusTab, setStatusTab] = React.useState('all')
+      const [pkgFilter, setPkgFilter] = React.useState('all')
+      const [viewMode, setViewMode] = React.useState('plugin')
+      const [collapsedPkgs, setCollapsedPkgs] = React.useState({})
+      const catalogSectionRef = React.useRef(null)
+      const pageTopRef = React.useRef(null)
+      const [stickyTop, setStickyTop] = React.useState(0)
+
+      // Once mirror pushes a newer revision from Host, hand baseline back to live snapshot.
+      React.useEffect(() => { if (savedOverride !== null) setSavedOverride(null) }, [snap?.revision])
+
+      React.useEffect(() => {
+        const computeOffset = () => {
+          try {
+            let scrollContainer = null
+            let sc = pageTopRef.current?.parentElement || null
+            while (sc && sc !== document.body && sc !== document.documentElement) {
+              const ov = window.getComputedStyle ? window.getComputedStyle(sc).overflowY : ''
+              if (ov === 'auto' || ov === 'scroll' || ov === 'overlay') { scrollContainer = sc; break }
+              sc = sc.parentElement
+            }
+            const containerTop = scrollContainer ? (scrollContainer.getBoundingClientRect().top + (scrollContainer.clientTop || 0)) : 0
+            const tabLeaf = [...document.querySelectorAll('button, a, [role="tab"], div, span')]
+              .find((el) => el.childElementCount === 0 && (el.textContent || '').trim() === '插件市场')
+            const setTopIfChanged = (next) => setStickyTop((prev) => (prev === next ? prev : next))
+            if (tabLeaf) {
+              let targetBottom = null
+              let cur = tabLeaf.parentElement
+              while (cur && cur !== document.body) {
+                const st = window.getComputedStyle ? window.getComputedStyle(cur) : null
+                if (st && (st.position === 'sticky' || st.position === 'fixed')) {
+                  const rect = cur.getBoundingClientRect()
+                  if (rect.height > 20 && rect.bottom > 20) { targetBottom = rect.bottom; break }
+                }
+                cur = cur.parentElement
+              }
+              if (targetBottom === null) {
+                const rowEl = tabLeaf.closest('[class*="tabs"], [class*="tab"], nav') || tabLeaf.parentElement
+                const rowRect = rowEl?.getBoundingClientRect?.()
+                if (rowRect && rowRect.bottom > 20) targetBottom = rowRect.bottom
+              }
+              if (targetBottom !== null) {
+                setTopIfChanged(Math.max(0, Math.round(targetBottom - containerTop)))
+                return
+              }
+            }
+            setTopIfChanged(0)
+          } catch { setStickyTop(0) }
+        }
+        computeOffset()
+        window.addEventListener('resize', computeOffset)
+        window.addEventListener('scroll', computeOffset, true)
+        return () => {
+          window.removeEventListener('resize', computeOffset)
+          window.removeEventListener('scroll', computeOffset, true)
+        }
+      }, [])
+
+      React.useEffect(() => {
+        const v = JSON.parse(serverKey)
+        setDraftDeny(v.deny)
+        setDraftPresets(v.presets)
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, [serverKey])
+
+      const loadCatalog = React.useCallback(async (force = false) => {
+        setCatalogLoading(true)
+        try {
+          const data = await fetchCatalog(force)
+          setCatalog(data)
+          setCatalogErr('')
+          setActivePresetId((prev) => prev && data.presets.some((p) => p.id === prev) ? prev : (data.presets[0]?.id || ''))
+        } catch (error) {
+          setCatalogErr(String(error?.message || error))
+        } finally {
+          setCatalogLoading(false)
+        }
+      }, [])
+
+      React.useEffect(() => { void loadCatalog(false) }, [loadCatalog])
+
+      const currentDraftKey = JSON.stringify({
+        deny: normalizeStrings(draftDeny),
+        presets: cleanPresetsForSave(draftPresets, poolByPreset),
+      })
+      const isDirty = currentDraftKey !== serverKey
+
+      const updatePresetDraft = (pid, updater) => {
+        if (!pid) return
+        setDraftPresets((prev) => {
+          const cur = prev[pid] ? normalizePresetClient(prev[pid], poolByPreset[pid] || []) : { ondemand: [], disabled: [] }
+          return { ...prev, [pid]: updater(cur) }
+        })
+      }
+
+      const onSave = async () => {
+        setSaving(true)
+        try {
+          const cleanDeny = normalizeStrings(draftDeny)
+          const cleanPresets = cleanPresetsForSave(draftPresets, poolByPreset)
+          const ops = [
+            { op: 'set', path: ['deny'], value: cleanDeny },
+            { op: 'set', path: ['presets'], value: cleanPresets },
+          ]
+          // Primary path: Host HTTP bridge -> settings.mutate with real error text surfaced.
+          let savedViaBridge = false
+          try {
+            const res = await fetch(apiEndpoint('save'), {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ ops }),
+              signal: AbortSignal.timeout(20000),
+            })
+            const data = await res.json().catch(() => null)
+            if (res.ok && data) {
+              if (!data.ok) throw new Error(data.error || `HTTP ${res.status}`)
+              savedViaBridge = true
+              setSavedOverride(data.value && typeof data.value === 'object' ? data.value : { deny: cleanDeny, presets: cleanPresets })
+            } else if (res.status !== 404) {
+              throw new Error(data?.error || `HTTP ${res.status}`)
+            }
+          } catch (err) {
+            if (err?.name === 'AbortError' || /host refused|not volatile|已被|配置/i.test(String(err?.message || ''))) throw err
+            // Network-level failure reaching bridge -> fall back to controller.mutate below.
+            if (err && err.message && !/fetch|network|Failed/i.test(err.message) && !/HTTP/.test(err.message)) throw err
+          }
+
+          if (!savedViaBridge) {
+            const mutator = props.form?.mutate
+              ? (o) => props.form.mutate(o)
+              : (typeof controller?.mutate === 'function' ? (o) => controller.mutate(o) : null)
+            if (!mutator) throw new Error(t('saveUnsupported'))
+            const ok = await mutator(ops)
+            if (ok === false) throw new Error(t('saveRefused'))
+            setSavedOverride({ deny: cleanDeny, presets: cleanPresets })
+          }
+
+          setNotice({ kind: 'ok', text: t('saveOk') })
+          void loadCatalog(false)
+        } catch (error) {
+          setNotice({ kind: 'err', text: `${t('saveFail')}${String(error?.message || error)}` })
+        } finally {
+          setSaving(false)
+        }
+      }
+
+      const presetsList = catalog?.presets || []
+      const presetNames = catalog?.presetNames || {}
+      const presetId = activePresetId || presetsList[0]?.id || ''
+      const presetRawTools = presetId && catalog?.presetTools?.[presetId] ? catalog.presetTools[presetId] : []
+      const poolNames = React.useMemo(() => presetRawTools.map((r) => r.name), [presetRawTools])
+
+      const policy = React.useMemo(
+        () => normalizePresetClient(draftPresets[presetId], poolNames),
+        [draftPresets, presetId, poolNames],
+      )
+      const presetContextLabel = presetNames[presetId] && presetNames[presetId] !== presetId
+        ? `${presetNames[presetId]} (${presetId})`
+        : (presetId || '—')
+
+      const globalDenySet = React.useMemo(() => new Set(normalizeStrings(draftDeny)), [draftDeny])
+      const disabledSet = React.useMemo(() => new Set(policy.disabled), [policy.disabled])
+      const ondemandSet = React.useMemo(() => new Set(policy.ondemand), [policy.ondemand])
+      const liveUnlockedSet = useMemoLiveUnlocked(catalog, presetId)
+
+      // FIXED candidate pool — never narrowed by statusTab/query/pkgFilter.
+      const allRows = React.useMemo(() => {
+        const byName = new Map()
+        for (const r of presetRawTools) if (r?.name) byName.set(r.name, { ...r, inRuntime: true })
+        if (Array.isArray(catalog?.staticOnly)) {
+          for (const s of catalog.staticOnly) {
+            if (!s?.name) continue
+            if (!byName.has(s.name)) byName.set(s.name, { ...s, inRuntime: false })
+          }
+        }
+        const knownExtra = [...globalDenySet, ...disabledSet, ...ondemandSet]
+        const fallbackDesc = new Map((catalog?.allTools || []).map((x) => [x.name, x]))
+        for (const n of knownExtra) {
+          if (!byName.has(n)) {
+            const f = fallbackDesc.get(n)
+            byName.set(n, {
+              name: n,
+              description: f?.description || '',
+              tokens: f?.tokens || 50,
+              packages: f?.packages || [],
+              inRuntime: Boolean(f),
+            })
+          }
+        }
+        return [...byName.values()].map((r) => ({ ...r, packages: Array.isArray(r.packages) ? r.packages : [] }))
+      }, [presetRawTools, catalog, globalDenySet, disabledSet, ondemandSet])
+
+      const allPackages = React.useMemo(() => {
+        const s = new Set()
+        for (const r of allRows) for (const p of r.packages) s.add(p)
+        return [...s].sort()
+      }, [allRows])
+
+      const rowCats = (row) => {
+        if (globalDenySet.has(row.name)) return 'global'
+        if (disabledSet.has(row.name)) return 'disabled'
+        if (ondemandSet.has(row.name)) return 'ondemand'
+        if (!row.inRuntime) return 'unloaded'
+        return 'always'
+      }
+
+      const tabCounts = React.useMemo(() => {
+        const c = { all: allRows.length, always: 0, ondemand: 0, disabled: 0, global: 0, unloaded: 0 }
+        for (const r of allRows) c[rowCats(r)] = (c[rowCats(r)] || 0) + 1
+        return c
+      }, [allRows, globalDenySet, disabledSet, ondemandSet])
+
+      const alwaysTokens = React.useMemo(
+        () => allRows.filter((r) => rowCats(r) === 'always').reduce((s, r) => s + (r.tokens || 50), 0),
+        [allRows, globalDenySet, disabledSet, ondemandSet],
+      )
+
+      const visibleRows = React.useMemo(() => {
+        const q = query.trim().toLowerCase()
+        return allRows.filter((r) => {
+          if (statusTab !== 'all' && rowCats(r) !== statusTab) return false
+          if (pkgFilter !== 'all' && !r.packages.includes(pkgFilter)) return false
+          if (q) {
+            const zhNames = r.packages.map((p) => catalog?.packageMeta?.[p]?.title?.zh || '').join(' ')
+            const hay = `${r.name} ${r.description || ''} ${r.packages.join(' ')} ${zhNames}`.toLowerCase()
+            if (!hay.includes(q)) return false
+          }
+          return true
+        })
+      }, [allRows, statusTab, pkgFilter, query, globalDenySet, disabledSet, ondemandSet, catalog])
+
+      const setToolMode = (toolName, nextMode) => {
+        if (!toolName || toolName === 'run_code') return
+        updatePresetDraft(presetId, (p) => {
+          const od = new Set(p.ondemand)
+          const dis = new Set(p.disabled)
+          od.delete(toolName)
+          dis.delete(toolName)
+          if (nextMode === 'ondemand') od.add(toolName)
+          else if (nextMode === 'disabled') dis.add(toolName)
+          return { ...p, ondemand: [...od].sort(), disabled: [...dis].sort() }
+        })
+      }
+
+      const onPkgBulk = (rows, mode) => {
+        const targets = [...new Set(rows.map((r) => r.name).filter((n) => n && n !== 'run_code'))]
+        if (mode === 'blacklist') {
+          addToGlobalDenyNames(targets)
+          return
+        }
+        if (mode === 'unblacklist') {
+          const tset = new Set(targets)
+          const next = draftDeny.filter((n) => !tset.has(n))
+          const removed = draftDeny.length - next.length
+          setDraftDeny(next)
+          setNotice({
+            kind: 'ok',
+            text: removed > 0
+              ? t('bulkUnblacklistOk', { n: removed })
+              : t('bulkUnblacklistNone'),
+          })
+          return
+        }
+        updatePresetDraft(presetId, (p) => {
+          const od = new Set(p.ondemand)
+          const dis = new Set(p.disabled)
+          for (const n of targets) {
+            od.delete(n)
+            dis.delete(n)
+            if (mode === 'disabled') dis.add(n)
+            else if (mode === 'ondemand') od.add(n)
+          }
+          return { ...p, ondemand: [...od].sort(), disabled: [...dis].sort() }
+        })
+      }
+
+      const removeFromGlobalDeny = (toolName) => setDraftDeny(draftDeny.filter((n) => n !== toolName))
+
+      function addToGlobalDenyNames(names) {
+        const clean = [...new Set((names || []).map((n) => String(n ?? '').trim()).filter((n) => n && n !== 'run_code'))]
+        const fresh = clean.filter((n) => !globalDenySet.has(n))
+        if (fresh.length === 0) {
+          setNotice({ kind: 'ok', text: clean.length === 0 ? t('blacklistEmpty') : t('blacklistAlready') })
+          return
+        }
+        setDraftDeny([...new Set([...draftDeny, ...clean])])
+        setNotice({
+          kind: 'ok',
+          text: fresh.length === 1
+            ? t('blacklistOneOk', { name: fresh[0] })
+            : t('blacklistManyOk', { n: fresh.length }),
+        })
+      }
+
+      const scrollToCatalogSection = () => {
+        if (catalogSectionRef.current && typeof catalogSectionRef.current.scrollIntoView === 'function') {
+          try { catalogSectionRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' }) } catch { catalogSectionRef.current.scrollIntoView() }
+        }
+      }
+
+      const onBackToTop = () => {
+        try { pageTopRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }) } catch { try { pageTopRef.current?.scrollIntoView?.() } catch {} }
+        try { window.scrollTo?.({ top: 0, left: 0, behavior: 'smooth' }) } catch { try { window.scrollTo?.(0, 0) } catch {} }
+      }
+
+      // A package is considered enabled in this preset when at least one of its known tools is live in runtime.
+      const runtimePkgs = React.useMemo(() => {
+        const s = new Set()
+        for (const r of allRows) if (r.inRuntime) for (const p of r.packages) s.add(p)
+        return s
+      }, [allRows])
+
+      // Ground-truth plugin enablement: active Loader entries + preset-declared enabled packages (+ runtime tools).
+      const enabledPkgsForPreset = React.useMemo(() => {
+        const s = new Set(Array.isArray(catalog?.activeLoaderPackages) ? catalog.activeLoaderPackages : [])
+        for (const p of catalog?.presetEnabledPackages?.[presetId] || []) s.add(p)
+        for (const p of runtimePkgs) s.add(p)
+        return s
+      }, [catalog, presetId, runtimePkgs])
+
+      const isPkgEnabled = (row) => row.packages.some((p) => enabledPkgsForPreset.has(p))
+
+      // Official locale/zh.json meta.title for Chinese mode
+      const getPkgZhTitle = (pkgKey) => {
+        if (!pkgKey || pkgKey === OTHER_PKG) return ''
+        const tObj = catalog?.packageMeta?.[pkgKey]?.title
+        if (!tObj || typeof tObj !== 'object') return ''
+        const z = tObj.zh || tObj['zh-CN'] || tObj['zh-Hans'] || ''
+        return hasCJK(z) ? String(z) : ''
+      }
+
+      const getPkgDescText = (pkgKey) => {
+        if (!pkgKey || pkgKey === OTHER_PKG) return ''
+        const m = catalog?.packageMeta?.[pkgKey]
+        if (!m) return ''
+        const d = m.description
+        if (isZh) {
+          return (d?.zh && String(d.zh)) || pickChineseDesc(m.rawDesc) || resolveLocalized(d) || m.rawDesc || ''
+        }
+        return resolveLocalized(d) || d?.en || m.rawDesc || ''
+      }
+
+      const displayToolDesc = (desc) => {
+        const raw = String(desc || '')
+        if (!raw) return ''
+        if (isZh) return pickChineseDesc(raw) || raw
+        return raw
+      }
+
+      const renderStatusBadge = (row) => {
+        const cat = rowCats(row)
+        if (cat === 'global') return h('span', { style: { ...styles.badge, color: 'var(--dsw-alias-label-primary)', border: '1px solid var(--dsw-alias-state-warn-primary, var(--dsw-alias-brand-primary))' } }, t('statusGlobal'))
+        if (cat === 'disabled') return h('span', { style: styles.badge }, t('statusClosed'))
+        if (cat === 'ondemand') {
+          return h('span', { style: { ...styles.badge, color: 'var(--dsw-alias-brand-primary)', border: '1px solid var(--dsw-alias-brand-primary)' } }, t('statusOndemand'))
+        }
+        if (cat === 'unloaded') {
+          return isPkgEnabled(row)
+            ? h('span', { title: t('pkgOffTip'), style: styles.badge }, t('statusPkgOff'))
+            : h('span', { title: t('pluginOffTip'), style: styles.badge }, t('statusUnloaded'))
+        }
+        return h('span', { style: { ...styles.badge, color: 'var(--dsw-alias-label-primary)' } }, t('statusAlways'))
+      }
+
+      const renderToolRow = (row) => {
+        const isRunCode = row.name === 'run_code'
+        const cat = rowCats(row)
+        const isGlobal = cat === 'global'
+        const modeValue = cat === 'disabled' ? 'disabled' : (cat === 'ondemand' ? 'ondemand' : 'always')
+        const descText = displayToolDesc(row.description)
+        return h('div', { key: row.name, style: styles.toolRow },
+          h('div', { style: styles.toolMeta },
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
+              h('span', { style: styles.toolName }, row.name),
+              isRunCode ? h('span', { style: styles.badge }, t('runCodeTip')) : renderStatusBadge(row),
+              !isRunCode && cat === 'ondemand' && liveUnlockedSet.has(row.name)
+                ? h('span', { style: { ...styles.badge, color: 'var(--dsw-alias-brand-primary)' } }, t('unlockedLiveTag')) : null,
+            ),
+            descText ? h('div', { style: styles.toolDesc, title: row.description }, descText.length > 240 ? descText.slice(0, 240) + '…' : descText) : null,
+            row.packages.length > 0 ? h('div', { style: styles.row },
+              row.packages.map((p) => {
+                const chipLabel = isZh ? (getPkgZhTitle(p) || p) : p
+                return h('button', {
+                  key: `pkg:${p}`,
+                  type: 'button',
+                  'data-pkg-chip': p,
+                  style: { ...styles.badge, fontSize: 11, cursor: 'pointer', ...(pkgFilter === p ? { border: '1px solid var(--dsw-alias-brand-primary)' } : {}) },
+                  title: t('pkgChipTip', { pkg: p }),
+                  onClick: () => setPkgFilter((cur) => cur === p ? 'all' : p),
+                }, chipLabel)
+              }),
+            ) : null,
+          ),
+          h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0, flexWrap: 'wrap' } },
+            isRunCode
+              ? h('span', { style: { fontSize: 11.5, color: 'var(--dsw-alias-label-secondary)' } }, t('runCodeTip'))
+              : isGlobal
+                ? h('button', { type: 'button', 'data-testid': `unblock-btn-${row.name}`, style: { ...styles.btn, border: '1px solid var(--dsw-alias-brand-primary)' }, onClick: () => removeFromGlobalDeny(row.name) }, t('unblockGlobal'))
+                : h('div', { style: { display: 'flex', alignItems: 'center', gap: 6 } },
+                  h('select', {
+                    className: 'tp-mode-select',
+                    'data-tool': row.name,
+                    style: styles.select,
+                    value: modeValue,
+                    onChange: (e) => setToolMode(row.name, e.target.value),
+                  },
+                    h('option', { value: 'always' }, t('modeLabelPrefix') + t('modeAlways')),
+                    h('option', { value: 'ondemand' }, t('modeLabelPrefix') + t('modeOndemand')),
+                    h('option', { value: 'disabled' }, t('modeLabelPrefix') + t('modeOff')),
+                  ),
+                  h('button', {
+                    type: 'button',
+                    'data-testid': `blacklist-btn-${row.name}`,
+                    title: t('blacklistBtnTip'),
+                    style: { ...styles.btn, padding: '5px 10px' },
+                    onClick: () => addToGlobalDenyNames([row.name]),
+                  }, t('blacklistBtn')),
+                ),
+          ),
+        )
+      }
+
+      const statCards = [
+        { tab: 'always', label: t('statAlways'), count: tabCounts.always, sub: `${t('statAlwaysSub')} · ${fmtTok(alwaysTokens)}` },
+        { tab: 'ondemand', label: t('statOndemand'), count: tabCounts.ondemand, sub: t('statOndemandSub') },
+        { tab: 'disabled', label: t('statClosed'), count: tabCounts.disabled, sub: t('statClosedSub') },
+        { tab: 'global', label: t('statGlobal'), count: tabCounts.global, sub: t('statGlobalSub') },
+        { tab: 'unloaded', label: t('statUnloaded'), count: tabCounts.unloaded, sub: t('statUnloadedSub') },
+      ]
+
+      const pkgEntries = (() => {
+        const m = new Map()
+        for (const r of visibleRows) {
+          const key = r.packages[0] || OTHER_PKG
+          if (!m.has(key)) m.set(key, [])
+          m.get(key).push(r)
+        }
+        return [...m.entries()].sort((a, b) => {
+          if (a[0] === OTHER_PKG) return 1
+          if (b[0] === OTHER_PKG) return -1
+          return a[0].localeCompare(b[0])
+        })
+      })()
+
+      // Context-aware bulk buttons: never show an action that is a no-op for the current list view.
+      // Fixed button set per tab -> layout never jumps while operating inside a tab.
+      const pkgBulkButtonsForTab = () => {
+        const canonical = [
+          { mode: 'disabled', label: t('pkgClose'), title: t('bulkCloseTip') },
+          { mode: 'ondemand', label: t('pkgOndemand'), title: t('bulkOndemandTip') },
+          { mode: 'always', label: t('pkgAlways'), title: t('bulkAlwaysTip') },
+          { mode: 'blacklist', label: t('pkgBlacklist'), title: t('bulkBlacklistTip') },
+          { mode: 'unblacklist', label: t('pkgUnblacklist'), title: t('bulkUnblacklistTip') },
+        ]
+        const allowedByTab = {
+          all: ['disabled', 'ondemand', 'always', 'blacklist', 'unblacklist'],
+          always: ['disabled', 'ondemand', 'blacklist'],
+          ondemand: ['disabled', 'always', 'blacklist'],
+          disabled: ['ondemand', 'always', 'blacklist'],
+          global: ['unblacklist'],
+          unloaded: ['disabled', 'ondemand', 'blacklist'],
+        }
+        const allow = new Set(allowedByTab[statusTab] || allowedByTab.all)
+        return canonical.filter((b) => allow.has(b.mode))
+      }
+
+      const canResetFilters = statusTab !== 'all' || query !== '' || pkgFilter !== 'all'
+      const inlineClearStyle = (rightPx) => ({
+        position: 'absolute', top: '50%', transform: 'translateY(-50%)', right: rightPx,
+        border: 'none', background: 'transparent', color: 'var(--dsw-alias-label-secondary)',
+        cursor: 'pointer', fontSize: 14, lineHeight: 1, padding: '2px 4px', zIndex: 2,
+      })
+
+      return h('div', { ref: pageTopRef, style: styles.page },
+        // 1. Sticky save bar
+        h('div', { style: { ...styles.stickyBar, top: stickyTop }, 'data-testid': 'sticky-save-bar' },
+          h('div', { style: styles.stickyInner },
+            h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' } },
+              h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
+                h('h2', { style: { margin: 0, fontSize: 15.5 } }, t('title')),
+                h('span', { style: styles.badge }, `v${t('versionTag')}`),
+                h('span', { style: { ...styles.badge, color: isDirty ? 'var(--dsw-alias-state-warn-primary)' : 'var(--dsw-alias-brand-primary)' } }, isDirty ? t('dirtyBadge') : t('cleanBadge')),
+              ),
+              h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'nowrap', flexShrink: 0 } },
+                h('button', { type: 'button', style: styles.btn, disabled: catalogLoading, onClick: () => void loadCatalog(true) }, catalogLoading ? t('refreshing') : t('refreshCatalog')),
+                h('button', {
+                  type: 'button',
+                  style: { ...styles.btn, ...(isDirty ? {} : { opacity: 0.5 }) },
+                  onClick: () => { const v = JSON.parse(serverKey); setDraftDeny(v.deny); setDraftPresets(v.presets); setNotice(null) },
+                }, t('discard')),
+                h('button', {
+                  type: 'button',
+                  'data-testid': 'save-btn',
+                  style: { ...styles.primaryBtn, ...(saving ? { opacity: 0.6 } : {}) },
+                  disabled: saving,
+                  onClick: () => void onSave(),
+                }, saving ? t('saving') : t('save')),
+              ),
+            ),
+            notice ? h('div', { 'data-testid': 'save-notice', style: { fontSize: 12.5, color: notice.kind === 'err' ? 'var(--dsw-alias-state-warn-primary)' : 'var(--dsw-alias-brand-primary)' } }, notice.text) : null,
+            catalogErr ? h('div', { style: { fontSize: 12.5, color: 'var(--dsw-alias-state-warn-primary)' } }, `${t('catalogLoadErr')}${catalogErr}`) : null,
+          ),
+        ),
+        h('p', { style: { ...styles.hint, padding: '0 4px', marginTop: -6 } }, t('subtitle')),
+
+        // 2. Guide card
+        h('div', { style: styles.guideCard },
+          h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 } },
+            h('strong', { style: { fontSize: 13.5 } }, t('guideTitle')),
+            h('button', { type: 'button', style: { ...styles.btn, padding: '4px 10px', fontSize: 12 }, onClick: () => setShowGuide(!showGuide) }, showGuide ? t('guideCollapse') : t('guideExpand')),
+          ),
+          showGuide ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: 10 } },
+            h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 8 } },
+              h('div', { style: { padding: 10, borderRadius: 8, background: 'var(--dsw-alias-bg-layer-1)', border: '1px solid var(--dsw-alias-border-l2)', display: 'flex', flexDirection: 'column', gap: 4 } },
+                h('strong', { style: { fontSize: 12.5 } }, t('guideAlwaysTitle')),
+                h('span', { style: { fontSize: 12, lineHeight: 1.6, color: 'var(--dsw-alias-label-secondary)' } }, t('guideAlwaysText')),
+              ),
+              h('div', { style: { padding: 10, borderRadius: 8, background: 'var(--dsw-alias-bg-layer-1)', border: '1px solid var(--dsw-alias-border-l2)', display: 'flex', flexDirection: 'column', gap: 4 } },
+                h('strong', { style: { fontSize: 12.5 } }, t('guideOndemandTitle')),
+                h('span', { style: { fontSize: 12, lineHeight: 1.6, color: 'var(--dsw-alias-label-secondary)' } }, t('guideOndemandText')),
+              ),
+              h('div', { style: { padding: 10, borderRadius: 8, background: 'var(--dsw-alias-bg-layer-1)', border: '1px solid var(--dsw-alias-border-l2)', display: 'flex', flexDirection: 'column', gap: 4 } },
+                h('strong', { style: { fontSize: 12.5 } }, t('guideClosedTitle')),
+                h('span', { style: { fontSize: 12, lineHeight: 1.6, color: 'var(--dsw-alias-label-secondary)' } }, t('guideClosedText')),
+              ),
+              h('div', { style: { padding: 10, borderRadius: 8, background: 'var(--dsw-alias-bg-layer-1)', border: '1px solid var(--dsw-alias-border-l2)', display: 'flex', flexDirection: 'column', gap: 4 } },
+                h('strong', { style: { fontSize: 12.5 } }, t('guideGlobalTitle')),
+                h('span', { style: { fontSize: 12, lineHeight: 1.6, color: 'var(--dsw-alias-label-secondary)' } }, t('guideGlobalText')),
+              ),
+            ),
+            h('p', { style: styles.hint }, t('guideWhyName')),
+            h('div', { style: { fontSize: 12.5, fontWeight: 600 } }, t('guideStepsTitle')),
+            h('div', { style: { fontSize: 12, lineHeight: 1.7, color: 'var(--dsw-alias-label-secondary)' } }, t('guideStep1')),
+            h('div', { style: { fontSize: 12, lineHeight: 1.7, color: 'var(--dsw-alias-label-secondary)' } }, t('guideStep2')),
+            h('div', { style: { fontSize: 12, lineHeight: 1.7, color: 'var(--dsw-alias-label-secondary)' } }, t('guideStep3')),
+            h('p', { style: { ...styles.hint, marginTop: 2 } }, t('guideBlacklistTip')),
+          ) : null,
+        ),
+
+        // 3. Preset selector + clickable stat cards
+        h('div', { style: styles.card },
+          h('div', { style: { fontWeight: 600, fontSize: 13.5 } }, t('presetSelectTitle')),
+          h('div', { style: styles.row },
+            presetsList.map((p) => {
+              const isActive = p.id === presetId
+              const rawC = draftPresets[p.id]
+              const normC = rawC ? normalizePresetClient(rawC, poolByPreset[p.id] || []) : null
+              const custom = Boolean(normC && (normC.ondemand.length > 0 || normC.disabled.length > 0))
+              return h('button', {
+                key: p.id,
+                type: 'button',
+                'data-preset-id': p.id,
+                style: { ...styles.tab, padding: '7px 13px', fontSize: 12.5, ...(isActive ? styles.tabActive : null) },
+                onClick: () => { setActivePresetId(p.id); setQuery(''); setPkgFilter('all'); setStatusTab('all') },
+              }, `${p.name || p.id}${custom ? ' ●' : ''}`)
+            }),
+          ),
+          presetId ? h('div', { style: { fontSize: 11.5, color: 'var(--dsw-alias-label-secondary)' } }, t('presetIdInfo', { id: presetId, n: presetRawTools.length })) : null,
+          h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
+            h('span', { style: { fontSize: 11.5, color: 'var(--dsw-alias-label-secondary)' } }, t('clickToFilter')),
+            h('span', { style: { fontSize: 11.5, color: 'var(--dsw-alias-label-secondary)' } }, t('ondemandSummary', { n: tabCounts.ondemand })),
+          ),
+          h('div', { style: styles.statGrid },
+            statCards.map((sc) => {
+              const active = statusTab === sc.tab
+              return h('button', {
+                key: `stat:${sc.tab}`,
+                type: 'button',
+                'data-stat-tab': sc.tab,
+                style: {
+                  ...styles.statCard, cursor: 'pointer', textAlign: 'left',
+                  border: active ? '1px solid var(--dsw-alias-brand-primary)' : '1px solid var(--dsw-alias-border-l2)',
+                },
+                onClick: () => { setStatusTab(sc.tab); setPkgFilter('all'); setQuery(''); scrollToCatalogSection() },
+              },
+                h('span', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, sc.label),
+                h('span', { style: { fontSize: 22, fontWeight: 700, color: 'var(--dsw-alias-label-primary)' } }, String(sc.count)),
+                h('span', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)' } }, sc.sub),
+              )
+            }),
+          ),
+        ),
+
+        // 5. Tool catalog card
+        h('div', { ref: catalogSectionRef, style: { ...styles.card, scrollMarginTop: stickyTop + 72 } },
+          h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
+            h('h3', { style: styles.subTitle }, t('catalogTitle', { preset: presetContextLabel })),
+            h('div', { style: { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' } },
+              h('div', { style: { display: 'inline-flex', gap: 4 } },
+                h('button', { type: 'button', 'data-testid': 'view-plugin-btn', style: { ...styles.tab, ...(viewMode === 'plugin' ? styles.tabActive : {}) }, onClick: () => setViewMode('plugin') }, t('viewPlugin')),
+                h('button', { type: 'button', 'data-testid': 'view-flat-btn', style: { ...styles.tab, ...(viewMode === 'flat' ? styles.tabActive : {}) }, onClick: () => setViewMode('flat') }, t('viewFlat')),
+              ),
+              h('span', { style: { display: 'inline-flex', gap: 6, visibility: viewMode === 'plugin' ? 'visible' : 'hidden' } },
+                h('button', { type: 'button', style: { ...styles.btn, padding: '4px 10px', fontSize: 12 }, onClick: () => setCollapsedPkgs({}) }, t('expandAll')),
+                h('button', { type: 'button', style: { ...styles.btn, padding: '4px 10px', fontSize: 12 }, onClick: () => { const next = {}; for (const [k] of pkgEntries) next[k] = true; setCollapsedPkgs(next) } }, t('collapseAll')),
+              ),
+            ),
+          ),
+
+          h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'nowrap' } },
+            h('div', { style: { position: 'relative', flex: '0 1 230px', minWidth: 120 } },
+              h('input', {
+                'data-testid': 'tool-search-input',
+                style: { ...styles.input, width: '100%', boxSizing: 'border-box', paddingRight: query ? 26 : 10 },
+                value: query,
+                placeholder: t('searchPlaceholder'),
+                onChange: (e) => setQuery(e.target.value),
+              }),
+              query ? h('button', { type: 'button', 'data-testid': 'clear-query', title: t('clearSearch'), style: inlineClearStyle(4), onClick: () => setQuery('') }, '×') : null,
+            ),
+            h('div', { style: { position: 'relative', flex: '1 1 auto', minWidth: 200 } },
+              h('select', {
+                'data-testid': 'pkg-filter-select',
+                style: { ...styles.select, width: '100%', boxSizing: 'border-box', paddingRight: 40 },
+                value: pkgFilter,
+                onChange: (e) => setPkgFilter(e.target.value),
+              },
+                h('option', { value: 'all' }, t('allPackages')),
+                allPackages.map((p) => h('option', { key: p, value: p }, isZh ? (getPkgZhTitle(p) || p) : p)),
+              ),
+              pkgFilter !== 'all' ? h('button', { type: 'button', 'data-testid': 'clear-pkg-filter', title: t('clearPkgFilter'), style: inlineClearStyle(18), onClick: () => setPkgFilter('all') }, '×') : null,
+            ),
+            h('button', {
+              type: 'button',
+              'data-testid': 'reset-filters',
+              disabled: !canResetFilters,
+              'aria-label': t('resetFiltersAria'),
+              title: t('resetFiltersTitle'),
+              style: {
+                ...styles.btn, width: 32, height: 31, padding: 0, flexShrink: 0,
+                display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                fontSize: 18, lineHeight: 1,
+                ...(canResetFilters ? { color: 'var(--dsw-alias-label-primary)' } : { opacity: 0.45, cursor: 'default' }),
+              },
+              onClick: () => { setStatusTab('all'); setQuery(''); setPkgFilter('all') },
+            }, '↺'),
+          ),
+
+          h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+            [
+              ['all', t('tabAll')], ['always', t('tabAlways')], ['ondemand', t('tabOndemand')],
+              ['disabled', t('tabDisabled')], ['global', t('tabGlobal')], ['unloaded', t('tabUnloaded')],
+            ].map(([id, label]) => h('button', {
+              key: id,
+              type: 'button',
+              'data-filter-tab': id,
+              style: { ...styles.tab, ...(statusTab === id ? styles.tabActive : null) },
+              onClick: () => { setStatusTab(id); setQuery('') },
+            }, `${label} (${tabCounts[id]})`)),
+          ),
+
+          !catalog && catalogLoading ? h('p', { style: styles.hint }, t('loadingCatalog')) : null,
+          visibleRows.length === 0 ? h('p', { style: styles.hint }, t('emptyRows')) : null,
+
+          viewMode === 'flat'
+            ? h('div', { style: { border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 10, overflow: 'hidden' } }, visibleRows.map(renderToolRow))
+            : h('div', { style: { display: 'flex', flexDirection: 'column', gap: 10 } },
+              pkgEntries.map(([pkgKey, rows]) => {
+                const isCol = Boolean(collapsedPkgs[pkgKey])
+                const zhTitle = isZh ? getPkgZhTitle(pkgKey) : ''
+                const pkgDesc = getPkgDescText(pkgKey)
+                return h('div', { key: `pkgcard:${pkgKey}`, style: styles.pkgGroupCard },
+                  h('div', { style: styles.pkgGroupHead },
+                    h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', cursor: 'pointer' }, onClick: () => setCollapsedPkgs((prev) => ({ ...prev, [pkgKey]: !prev[pkgKey] })) },
+                      zhTitle
+                        ? h('span', { style: { fontWeight: 600, fontSize: 13 } }, `${isCol ? '▸' : '▾'} ${zhTitle}`)
+                        : h('span', { style: styles.mono }, `${isCol ? '▸' : '▾'} ${pkgKey === OTHER_PKG ? t('otherToolsPkg') : pkgKey}`),
+                      zhTitle ? h('span', { style: { fontFamily: 'ui-monospace, SFMono-Regular, Consolas, monospace', fontSize: 11.5, color: 'var(--dsw-alias-label-secondary)' } }, pkgKey) : null,
+                      pkgKey !== OTHER_PKG && !enabledPkgsForPreset.has(pkgKey) ? h('span', {
+                        'data-testid': `pkg-disabled-badge-${pkgKey}`,
+                        title: t('pkgHeaderOffTip'),
+                        style: { ...styles.badge, fontSize: 11, color: 'var(--dsw-alias-label-primary)', border: '1px solid var(--dsw-alias-state-warn-primary, var(--dsw-alias-border-l2))', fontWeight: 600 },
+                      }, t('statusUnloaded')) : null,
+                      pkgKey !== OTHER_PKG && enabledPkgsForPreset.has(pkgKey) && !runtimePkgs.has(pkgKey) ? h('span', {
+                        'data-testid': `pkg-enabled-badge-${pkgKey}`,
+                        title: t('statusPluginOn'),
+                        style: { ...styles.badge, fontSize: 11, color: 'var(--dsw-alias-label-secondary)', border: '1px solid var(--dsw-alias-border-l2)' },
+                      }, t('statusPluginOn')) : null,
+                      h('span', { style: { fontSize: 11.5, color: 'var(--dsw-alias-label-secondary)', flexShrink: 0 } }, t('toolCountUnit', { n: rows.length })),
+                    ),
+                    h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+                      pkgBulkButtonsForTab().map((b) => h('button', {
+                        key: `bulk:${b.mode}`,
+                        type: 'button',
+                        title: b.title,
+                        'data-pkg-bulk': b.mode,
+                        'data-pkg-key': pkgKey,
+                        style: { ...styles.btn, padding: '4px 10px', fontSize: 12 },
+                        onClick: () => onPkgBulk(rows, b.mode),
+                      }, b.label)),
+                    ),
+                    pkgDesc ? h('div', {
+                      'data-testid': `pkg-desc-${pkgKey}`,
+                      style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', lineHeight: 1.65, whiteSpace: 'normal', wordBreak: 'break-word' },
+                    }, pkgDesc) : null,
+                  ),
+                  isCol ? null : h('div', null, rows.map(renderToolRow)),
+                )
+              }),
+            ),
+          h('p', { style: styles.hint }, t('footerNote')),
+        ),
+        h('button', { type: 'button', 'data-testid': 'back-to-top', style: styles.backTopBtn, title: t('backTopTitle'), onClick: onBackToTop }, t('backTopText')),
+      )
+    }
+
+    function useMemoLiveUnlocked(catalog, presetId) {
+      return React.useMemo(() => new Set(
+        (catalog?.live || []).filter((l) => l.presetId === presetId).flatMap((l) => l.unlocked || []),
+      ), [catalog, presetId])
+    }
+
+    return {
+      inject: ['slots', 'configForms', 'locale'],
+      apply(ctx) {
+        ctx.effect(() => ctx.locale.register(NS, { zh: ZH, en: EN }), 'tool-policy dictionaries')
+        const fallbackController = ctx.configForms.get(ENTRY_NS)
+
+        ctx.slots.inject('settings.section', () =>
+          ctx.slots.register({
+            name: 'settings.section',
+            id: 'tool-policy',
+            order: 30,
+            label: () => ctx.locale.bind(NS)('nav'),
+            locale: NS,
+          }, (slotProps) => h(ToolPolicyPage, { ...slotProps, fallbackController, localeRuntime: ctx.locale })),
+        )
+        ctx.slots.inject('plugins.bundle.config', () =>
+          ctx.slots.register({
+            name: 'plugins.bundle.config',
+            key: 'dsh-tool-policy-manager',
+            locale: NS,
+          }, (slotProps) => h(ToolPolicyPage, { ...slotProps, fallbackController, localeRuntime: ctx.locale })),
+        )
+        ctx.slots.inject('plugins.row.config', () =>
+          ctx.slots.register({
+            name: 'plugins.row.config',
+            key: 'dsh-tool-policy-manager#tool-policy',
+            locale: NS,
+          }, (slotProps) => h(ToolPolicyPage, { ...slotProps, fallbackController, localeRuntime: ctx.locale })),
+        )
+      },
+    }
+  },
+})

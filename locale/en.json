@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Tool policy manager",
+    "description": "Control tool availability per preset: keep frequently used tools always available, mark infrequent ones as on-demand so the model loads them only when needed to save context, or disable tools per preset or globally with a blacklist."
+  }
+}

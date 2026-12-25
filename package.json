@@ -1,0 +1,71 @@
+{
+  "name": "dsh-tool-policy-manager",
+  "version": "0.1.0",
+  "description": "Per-preset tool management for DeepSeek Harness: always-on, lazy-loaded on-demand (load_tools), off and global blacklist modes.",
+  "type": "module",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./policy": "./policy.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "icon": "./icon.svg",
+  "files": [
+    "index.js",
+    "policy.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "README.en.md",
+    "CHANGELOG.md"
+  ],
+  "license": "MIT",
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/",
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=20",
+    "dsh": "^0.4.0-alpha.1"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-plugin-manager",
+        "@deepseek-ai/dsh-client-locale"
+      ]
+    }
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vrvtvy/dsh-tool-policy-manager.git"
+  },
+  "bugs": {
+    "url": "https://github.com/vrvtvy/dsh-tool-policy-manager/issues"
+  },
+  "homepage": "https://github.com/vrvtvy/dsh-tool-policy-manager#readme",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "cordis",
+    "tools",
+    "lazy-loading",
+    "tool-policy",
+    "token-saving",
+    "agent-preset"
+  ]
+}

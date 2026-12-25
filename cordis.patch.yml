@@ -1,0 +1,10 @@
+- insert:
+    - id: tool-policy
+      name: 'dsh-tool-policy-manager'
+      config:
+        deny:
+          - dsh_feedback
+          - dsh_workspace
+          - session_cleanup
+          - extension_present
+        presets: {}

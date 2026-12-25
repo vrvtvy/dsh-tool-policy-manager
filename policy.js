@@ -1,0 +1,300 @@
+export const TOOL_LOADER_NAME = 'load_tools'
+export const LEGACY_TOOL_LIST_NAME = 'tool_list'
+
+const RESERVED_NAME = 'run_code'
+
+export function uniqueStrings(value) {
+  if (!Array.isArray(value)) return []
+  return [...new Set(value.map((item) => String(item ?? '').trim()).filter((item) => item !== ''))]
+}
+
+export function globToRegExp(pattern) {
+  const text = String(pattern ?? '')
+  let out = '^'
+  for (const ch of text) {
+    if (ch === '*') out += '.*'
+    else if (ch === '?') out += '.'
+    else out += ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  }
+  return new RegExp(out + '$')
+}
+
+export function matchesPattern(name, pattern) {
+  if (typeof pattern !== 'string' || !pattern) return false
+  if (!pattern.includes('*') && !pattern.includes('?')) return name === pattern
+  try {
+    return globToRegExp(pattern).test(name)
+  } catch {
+    return false
+  }
+}
+
+export function matchesAnyPattern(name, patterns) {
+  if (!Array.isArray(patterns) || patterns.length === 0) return false
+  return patterns.some((p) => matchesPattern(name, p))
+}
+
+function cleanToolNames(value) {
+  return uniqueStrings(value).filter((n) => n !== RESERVED_NAME)
+}
+
+/**
+ * Normalize per-preset policy to the flat two-list model: { ondemand, disabled }.
+ * Anything in neither list (and not globally denied) is 常驻 (always).
+ * Migrates legacy `groups` / `keepAfterCompaction` configs transparently so nothing the
+ * user previously configured is silently lost.
+ */
+export function normalizePresetPolicy(raw, candidateNames = []) {
+  if (!raw || typeof raw !== 'object') return { ondemand: [], disabled: [] }
+  let disabled = new Set(cleanToolNames(raw.disabled))
+  let ondemand = new Set(cleanToolNames(raw.ondemand))
+
+  if (Array.isArray(raw.groups)) {
+    for (const g of raw.groups) {
+      if (!g || typeof g !== 'object') continue
+      const loading = g.loading === 'off' ? 'off' : (g.loading === 'always' ? 'always' : 'ondemand')
+      const members = new Set(cleanToolNames(g.tools))
+      if (Array.isArray(g.patterns) && candidateNames.length > 0) {
+        for (const n of candidateNames) {
+          if (matchesAnyPattern(n, g.patterns) && n !== RESERVED_NAME) members.add(n)
+        }
+      }
+      for (const m of members) {
+        if (loading === 'off') {
+          disabled.add(m)
+          ondemand.delete(m)
+        } else if (loading === 'ondemand') {
+          if (!disabled.has(m)) ondemand.add(m)
+        } else {
+          ondemand.delete(m)
+        }
+      }
+      if (Array.isArray(g.disabled)) {
+        for (const m of cleanToolNames(g.disabled)) {
+          disabled.add(m)
+          ondemand.delete(m)
+        }
+      }
+    }
+  }
+
+  // Mutual exclusion: disabled always wins over ondemand.
+  for (const m of disabled) ondemand.delete(m)
+  return { ondemand: [...ondemand].sort(), disabled: [...disabled].sort() }
+}
+
+/**
+ * Compute effective hidden tool names and per-tool visibility reasons for one Agent.
+ * Priority (highest first): global deny > preset disabled > ondemand (until loaded in session) > always.
+ */
+export function computePolicyState({ globalDeny = [], policy, presetToolNames = [], unlockedTools = new Set(), candidateNames = [] }) {
+  const policyNorm = policy && Array.isArray(policy.ondemand) && Array.isArray(policy.disabled)
+    ? { ondemand: cleanToolNames(policy.ondemand), disabled: cleanToolNames(policy.disabled) }
+    : normalizePresetPolicy(policy, candidateNames)
+  const globalSet = new Set(cleanToolNames(globalDeny))
+  const presetDisabled = new Set(policyNorm.disabled)
+  const unlockedSet = new Set(unlockedTools ? [...unlockedTools].map(String) : [])
+
+  const ondemandList = policyNorm.ondemand.filter((n) => !globalSet.has(n) && !presetDisabled.has(n))
+  const ondemandSet = new Set(ondemandList)
+
+  const hidden = new Set()
+  const reasonMap = new Map()
+  for (const n of globalSet) { hidden.add(n); reasonMap.set(n, { kind: 'global' }) }
+  for (const n of presetDisabled) {
+    if (!hidden.has(n)) hidden.add(n)
+    if (reasonMap.get(n)?.kind !== 'global') reasonMap.set(n, { kind: 'presetDisabled' })
+  }
+  for (const n of ondemandList) {
+    if (!unlockedSet.has(n)) {
+      hidden.add(n)
+      if (!reasonMap.has(n)) reasonMap.set(n, { kind: 'ondemandFolded' })
+    }
+  }
+
+  const hiddenList = [...hidden].filter((n) => n && n !== RESERVED_NAME).sort()
+  return { hidden, hiddenList, reasonMap, ondemandList, ondemandSet, presetDisabled, globalSet, unlockedSet }
+}
+
+function resultMatchesCall(event, callsBySeq, callsById) {
+  const seqs = Array.isArray(event?.sourceEventSeqs) ? event.sourceEventSeqs : []
+  for (const seq of seqs) {
+    if (callsBySeq.has(seq)) return callsBySeq.get(seq)
+  }
+  const msg = event?.data?.message
+  const callId = msg?.callId ?? msg?.toolCallId ?? event?.data?.callId
+  if (callId !== undefined && callsById.has(callId)) return callsById.get(callId)
+  return null
+}
+
+function isSuccessfulResult(event) {
+  const data = event?.data
+  if (!data) return false
+  if (data.error) return false
+  const msg = data.message
+  if (msg?.isError === true) return false
+  const content = Array.isArray(msg?.content) ? msg.content : []
+  for (const block of content) {
+    if (block && typeof block.text === 'string' && block.text.trimStart().startsWith('Error:')) return false
+  }
+  return true
+}
+
+export function parseToolCallArgs(raw) {
+  if (!raw) return {}
+  if (typeof raw === 'string') {
+    try { const v = JSON.parse(raw); return v && typeof v === 'object' ? v : {} } catch { return {} }
+  }
+  return typeof raw === 'object' ? raw : {}
+}
+
+/**
+ * Pure fold of session log into unlocked on-demand tool names (no custom session events).
+ * A load_tools call unlocks its `names` once its tool/result commits successfully.
+ * Unlocked tools stay unlocked for the rest of this session (including across compaction).
+ */
+export function foldExposureFromEvents(events) {
+  const unlocked = new Set()
+  const callsBySeq = new Map()
+  const callsById = new Map()
+
+  for (const event of Array.isArray(events) ? events : []) {
+    if (!event || typeof event !== 'object') continue
+    const seq = typeof event.seq === 'number' ? event.seq : 0
+    if (event.type === 'tool/call') {
+      const name = String(event.data?.name ?? '')
+      if (name === TOOL_LOADER_NAME) {
+        const rawNames = parseToolCallArgs(event.data?.arguments ?? event.data?.args ?? event.data?.input).names
+        const names = cleanToolNames(rawNames)
+        const info = { names, callId: event.data?.callId, seq }
+        callsBySeq.set(seq, info)
+        if (info.callId !== undefined) callsById.set(info.callId, info)
+      }
+    } else if (event.type === 'tool/result') {
+      const call = resultMatchesCall(event, callsBySeq, callsById)
+      if (!call || !isSuccessfulResult(event)) continue
+      for (const n of call.names) unlocked.add(n)
+    }
+  }
+  return { unlocked }
+}
+
+/** Read committed session events from a Session instance without writing custom events. */
+export function readSessionEvents(session) {
+  try {
+    if (Array.isArray(session?.log)) return session.log
+    if (Array.isArray(session?.data?.events)) return session.data.events
+  } catch {
+    // ignore
+  }
+  return []
+}
+
+/** Token estimate using the 4-chars-per-token heuristic on the wire schema fields. */
+export function estimateToolTokens(def) {
+  try {
+    const text = JSON.stringify({ name: def?.name ?? '', description: def?.description ?? '', parameters: def?.parameters ?? {} })
+    return Math.max(1, Math.ceil(text.length / 4))
+  } catch {
+    return 50
+  }
+}
+
+const SENT_END_RE = /[.!?。！？]/
+
+/**
+ * Split a single cleaned line into complete sentences without breaking on
+ * decimals / URLs / common abbreviations (only split after CJK terminal marks,
+ * or ASCII .!? at end of text or followed by whitespace + uppercase/quote/digit).
+ */
+function splitSentences(cleanLine) {
+  const s = cleanLine.trim()
+  if (!s) return []
+  const out = []
+  let start = 0
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i]
+    if (!SENT_END_RE.test(ch)) continue
+    if (ch === '.' || ch === '!' || ch === '?') {
+      // Group repeated terminal marks like "..."
+      let end = i
+      while (end + 1 < s.length && SENT_END_RE.test(s[end + 1])) end++
+      if (end + 1 >= s.length) {
+        out.push(s.slice(start, end + 1).trim())
+        start = end + 1
+        i = end
+        continue
+      }
+      if (!/\s/.test(s[end + 1])) { i = end; continue } // decimal / URL dot: not a sentence break
+      let j = end + 1
+      while (j < s.length && /\s/.test(s[j])) j++
+      const next = s[j] || ''
+      if (j < s.length && /[A-Z0-9"'“‘(（\[]/.test(next)) {
+        out.push(s.slice(start, end + 1).trim())
+        start = j
+        i = j - 1
+      } else {
+        i = end // e.g. "e.g. example" stays in one sentence
+      }
+      continue
+    }
+    // CJK sentence-ending punctuation always breaks
+    out.push(s.slice(start, i + 1).trim())
+    start = i + 1
+  }
+  if (start < s.length) {
+    const tail = s.slice(start).trim()
+    if (tail) out.push(tail)
+  }
+  return out.filter(Boolean)
+}
+
+/** Truncate over-long text at a clean word or CJK clause boundary — never mid-word if avoidable. */
+function truncateAtBoundary(text, maxLen) {
+  const s = text.trim()
+  if (s.length <= maxLen) return s
+  const slice = s.slice(0, maxLen)
+  const minPos = Math.floor(maxLen * 0.4)
+  // Prefer CJK clause boundaries (，、；：) for Chinese text without spaces
+  let cjkCut = -1
+  for (const mark of ['，', '；', '、', '：']) {
+    const idx = slice.lastIndexOf(mark)
+    if (idx > cjkCut) cjkCut = idx
+  }
+  if (cjkCut >= minPos) return slice.slice(0, cjkCut).trim() + '…'
+  const spaceIdx = slice.lastIndexOf(' ')
+  if (spaceIdx >= minPos) return slice.slice(0, spaceIdx).replace(/[,;:\s]+$/, '') + '…'
+  return slice.trimEnd() + '…'
+}
+
+/**
+ * Pure general-purpose one-line tool summary (Direction A):
+ * - Start with the first complete sentence (ends at sentence punctuation).
+ * - If the first sentence is over maxLen, cut at a word / clause boundary (never mid-word).
+ * - If the first sentence is too short (< minLen, low information), append following
+ *   sentence(s) while the combined length fits within maxLen.
+ */
+export function summarizeToolDescription(rawText, maxLen = 110, minLen = 28) {
+  const clean = String(rawText || '').replace(/\s+/g, ' ').trim()
+  if (!clean) return ''
+  const sentences = splitSentences(clean)
+  if (sentences.length === 0) return truncateAtBoundary(clean, maxLen)
+  const first = sentences[0]
+  if (first.length > maxLen) return truncateAtBoundary(first, maxLen)
+
+  let combined = first
+  for (let k = 1; k < sentences.length; k++) {
+    if (combined.length >= minLen) break
+    const next = sentences[k]
+    const sep = /[。！？]$/.test(combined) ? '' : ' '
+    const candidate = combined + sep + next
+    if (candidate.length <= maxLen) {
+      combined = candidate
+    } else {
+      // Only fall back to truncating the combined string when first sentence was tiny
+      if (combined.length < 14) return truncateAtBoundary(candidate, maxLen)
+      break
+    }
+  }
+  return combined
+}
