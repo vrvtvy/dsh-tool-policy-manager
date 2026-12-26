@@ -37,7 +37,7 @@ Priority order: **Global blacklist > Preset Off > On-demand > Always-on**. `run_
 
   ![Preset selector and stat cards](docs/assets/02-preset-stats.png)
 
-- **Tool list grouped by plugin package**: localized plugin names and descriptions, package enablement badges and bulk actions.
+- **Tool list grouped by plugin package**: localized plugin names and descriptions, per-tool and per-package token estimates, package enablement badges and bulk actions.
 
   ![Tool list by plugin package](docs/assets/03-plugin-categories.png)
 
