@@ -9,7 +9,7 @@ window.__ModuleLoader__.load({
     const ZH = {
       nav: '工具策略',
       title: '工具策略管理',
-      versionTag: '0.1.9',
+      versionTag: '0.1.11',
       subtitle: '按预设分别管理工具：常驻（直接给模型完整参数）、按需（平时只给一句话目录，模型用 load_tools 按需加载）、关闭（本预设禁用）、全局黑名单（所有预设硬封死）。所有修改先进入草稿，点「保存并应用」后立即生效并长期保存。',
       guideTitle: '30 秒看懂：常驻 / 按需 / 关闭 / 全局黑名单',
       guideCollapse: '收起说明',
@@ -145,7 +145,7 @@ window.__ModuleLoader__.load({
     const EN = {
       nav: 'Tool Policy',
       title: 'Tool Policy',
-      versionTag: '0.1.9',
+      versionTag: '0.1.11',
       subtitle: 'Manage tools per preset: Always-on (full schemas sent every turn), On-demand (only a one-line catalog until the model loads them via load_tools), Off (disabled in this preset), and Global blacklist (hard-blocked in every preset). Edits are kept as a draft until you click Save & Apply.',
       guideTitle: '30-second guide: Always-on / On-demand / Off / Global blacklist',
       guideCollapse: 'Hide guide',
@@ -305,8 +305,9 @@ window.__ModuleLoader__.load({
         display: 'flex', flexDirection: 'column', gap: 6,
       },
       backTopBtn: {
-        position: 'fixed', right: 28, bottom: 28, zIndex: 50,
-        padding: '9px 15px', borderRadius: 22,
+        position: 'sticky', bottom: 14, alignSelf: 'flex-end', zIndex: 25,
+        marginTop: -4, marginBottom: 4, marginRight: 4,
+        padding: '7px 13px', borderRadius: 20,
         border: '1px solid var(--dsw-alias-brand-primary)',
         background: 'var(--dsw-alias-bg-layer-2)', color: 'var(--dsw-alias-label-primary)',
         fontSize: 12.5, fontWeight: 600, cursor: 'pointer', boxShadow: '0 4px 14px rgba(0,0,0,0.25)',
@@ -841,8 +842,24 @@ window.__ModuleLoader__.load({
       }
 
       const onBackToTop = () => {
+        try {
+          const startEl = pageTopRef.current
+          let sc = startEl?.parentElement || null
+          let scrollContainer = null
+          while (sc && typeof document !== 'undefined' && sc !== document.body && sc !== document.documentElement) {
+            const st = window.getComputedStyle ? window.getComputedStyle(sc) : null
+            const oy = st?.overflowY || ''
+            if ((oy === 'auto' || oy === 'scroll' || oy === 'overlay') && sc.scrollHeight > sc.clientHeight) { scrollContainer = sc; break }
+            sc = sc.parentElement
+          }
+          if (scrollContainer) {
+            // Scroll only the hosting container (Settings modal or page pane), never the background window.
+            if (typeof scrollContainer.scrollTo === 'function') scrollContainer.scrollTo({ top: 0, left: 0, behavior: 'smooth' })
+            else scrollContainer.scrollTop = 0
+            return
+          }
+        } catch { /* fall back to scrollIntoView */ }
         try { pageTopRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }) } catch { try { pageTopRef.current?.scrollIntoView?.() } catch {} }
-        try { window.scrollTo?.({ top: 0, left: 0, behavior: 'smooth' }) } catch { try { window.scrollTo?.(0, 0) } catch {} }
       }
 
       // A package is considered enabled in this preset when at least one of its known tools is live in runtime.
@@ -1270,20 +1287,25 @@ window.__ModuleLoader__.load({
                         style: { ...styles.badge, fontSize: 11, color: 'var(--dsw-alias-label-secondary)', border: '1px solid var(--dsw-alias-border-l2)' },
                       }, t('statusPluginOn')) : null,
                       h('span', { style: { fontSize: 11.5, color: 'var(--dsw-alias-label-secondary)', flexShrink: 0 } }, t('toolCountUnit', { n: rows.length })),
+                    ),
+                    h('div', {
+                      'data-testid': `pkg-tokens-row-${pkgKey}`,
+                      style: { display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' },
+                    },
                       h('span', {
                         title: pkgTokTitle,
                         'data-testid': `pkg-tokens-total-${pkgKey}`,
-                        style: { fontSize: 11.5, color: 'var(--dsw-alias-label-primary)', fontWeight: 600, flexShrink: 0 },
+                        style: { fontSize: 12, color: 'var(--dsw-alias-label-primary)', fontWeight: 600, whiteSpace: 'nowrap' },
                       }, t('pkgTokTotal', { tok: fmtTok(pkgTotalTok) })),
                       h('span', {
                         title: pkgTokTitle,
                         'data-testid': `pkg-tokens-always-${pkgKey}`,
-                        style: { fontSize: 11.5, color: 'var(--dsw-alias-label-secondary)', flexShrink: 0 },
+                        style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', whiteSpace: 'nowrap' },
                       }, t('pkgTokAlways', { tok: fmtTok(pkgAlwaysTok) })),
                       pkgOndemandTok > 0 ? h('span', {
                         title: pkgTokTitle,
                         'data-testid': `pkg-tokens-ondemand-${pkgKey}`,
-                        style: { fontSize: 11.5, color: 'var(--dsw-alias-brand-primary)', flexShrink: 0 },
+                        style: { fontSize: 12, color: 'var(--dsw-alias-brand-primary)', whiteSpace: 'nowrap' },
                       }, t('pkgTokOndemand', { tok: fmtTok(pkgOndemandTok) })) : null,
                     ),
                     h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
