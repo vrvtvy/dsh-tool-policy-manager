@@ -1,6 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { reconcileLoadTools } from '../policy.js'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { join, dirname } from 'node:path'
+import { buildPlainToolDefinition, reconcileLoadTools } from '../policy.js'
 
 function makeHarness() {
   const layerTools = new Map()
@@ -100,4 +103,31 @@ test('disables and removes load_tools when no on-demand tools remain, then resto
   assert.equal(h.run(false), 'removed')
   assert.equal(h.run(true), 'present')
   assert.ok(h.layerTools.has('load_tools'))
+})
+
+test('buildPlainToolDefinition produces a valid JSON Schema tool definition without defineTool', async () => {
+  const execute = async (args) => `loaded:${(args?.names || []).join(',')}`
+  const def = buildPlainToolDefinition({
+    name: 'load_tools',
+    host: 'independent',
+    description: 'Load on-demand tools',
+    parameters: { names: { type: 'array', items: { type: 'string' }, description: 'Tool names' } },
+    output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: String(value) }] },
+    execute,
+  })
+  assert.equal(def.name, 'load_tools')
+  assert.equal(def.parameters.type, 'object')
+  assert.deepEqual(def.parameters.required, ['names'])
+  assert.deepEqual(def.parameters.properties.names.items, { type: 'string' })
+  assert.equal(typeof def.output.render, 'function')
+  assert.deepEqual(def.output.render({}, 'ok'), [{ type: 'text', text: 'ok' }])
+  assert.equal(await def.execute({ names: ['a', 'b'] }), 'loaded:a,b')
+})
+
+test('host ESM packages are never loaded via synchronous require() (startup ERR_REQUIRE_ESM_RACE_CONDITION guard)', () => {
+  const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'index.js'), 'utf8')
+  for (const esmPkg of ['@deepseek-ai/dsh-tools', '@deepseek-ai/dsh-tools/pipeline', '@deepseek-ai/dsh-scope']) {
+    assert.ok(!src.includes(`loadHostModule('${esmPkg}')`), `must not load ESM package ${esmPkg} via synchronous require()`)
+  }
+  assert.ok(src.includes('loadHostEsmModule'), 'ESM loader helper must be used')
 })

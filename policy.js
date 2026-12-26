@@ -156,6 +156,31 @@ export function reconcileLoadTools(slot, { enabled, odKey, isLive, register, bui
   }
 }
 
+/**
+ * Build a registry-ready tool definition without depending on dsh-tools' defineTool helper.
+ * Converts parameter property specs into a standard JSON Schema object so registration works
+ * synchronously at any startup phase even if the ESM dsh-tools module is still initializing.
+ */
+export function buildPlainToolDefinition(spec) {
+  const props = spec?.parameters && typeof spec.parameters === 'object' ? spec.parameters : {}
+  const required = Object.keys(props)
+  return {
+    name: spec.name,
+    description: spec.description,
+    ...(spec.host ? { host: spec.host } : {}),
+    parameters: {
+      type: 'object',
+      properties: props,
+      ...(required.length > 0 ? { required } : {}),
+    },
+    output: {
+      schema: spec.output.schema,
+      render: spec.output.render,
+    },
+    execute: spec.execute,
+  }
+}
+
 export function uniqueStrings(value) {
   if (!Array.isArray(value)) return []
   return [...new Set(value.map((item) => String(item ?? '').trim()).filter((item) => item !== ''))]

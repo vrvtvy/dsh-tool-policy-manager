@@ -2,6 +2,22 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.1.9] - 2026-12-26
+
+### 新增 / Features
+
+- 工具列表直接标注 Token 占用估算，方便判断折叠收益：
+  - 每个工具名称旁新增 `~X tok` 徽标（完整 schema 估算值），悬停按当前模式说明实际占用（常驻每轮全量 / 按需平时仅占目录一行 / 关闭、黑名单、未启用不占上下文）。
+  - 按插件分类的分组头在工具数后显示「合计 ~X tok」「当前常驻 ~Y tok」及「按需折叠 ~Z tok」（仅在有按需工具时显示），悬停展示完整分项明细与估算口径。
+
+## [0.1.8] - 2026-12-26
+
+### 修复 / Fixes
+
+- 修复**应用重启后新建会话没有 `load_tools`** 的启动竞态问题：插件此前在模块顶层用 `createRequire().require()` 同步加载 ESM 包 `@deepseek-ai/dsh-tools` 和 `@deepseek-ai/dsh-tools/pipeline`，在 DSH 自身并发 `import()` 这些 ESM 模块时会触发 Node `ERR_REQUIRE_ESM_RACE_CONDITION`，加载结果 `null` 被缓存，导致 `load_tools` 启用条件静默不满足且不打任何日志（手动重载插件时 ESM 已就绪所以又恢复）。
+  - 所有宿主 ESM 包（`dsh-tools`、`dsh-tools/pipeline`、`dsh-scope`）统一改为 `require.resolve` 纯路径解析 + `await import()` 加载（顶层 await，与并发 `import()` 共用同一模块 Promise，彻底消除竞态）；只有纯 CJS 包（`schemastery`、`yaml`）走同步 `require()`。
+  - `load_tools` 注册不再硬依赖 `defineTool` 是否存在：新增 `buildPlainToolDefinition` 纯 JSON Schema 兜底，且启用门槛不再检查 `typeof defineTool === 'function'`；同时给 `loadHostModule` 保留同步 CJS 加载注释约束并补源码守卫测试。
+
 ## [0.1.7] - 2026-12-26
 
 ### 改进 / Improvements

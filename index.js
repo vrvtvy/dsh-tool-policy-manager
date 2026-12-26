@@ -2,10 +2,12 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { createRequire } from 'node:module'
+import { pathToFileURL } from 'node:url'
 import {
   CUA_HOST_TOOL_NAMES,
   CUA_PACKAGE_NAME,
   TOOL_LOADER_NAME,
+  buildPlainToolDefinition,
   buildCuaToolDefinitions,
   computePolicyState,
   estimateToolTokens,
@@ -28,32 +30,61 @@ const BRIDGE_PREFIX = '/api/tool-policy'
 const SELF_PACKAGE = 'dsh-tool-policy-manager'
 const EXCLUDED_POOL_NAMES = new Set([TOOL_LOADER_NAME, 'tool_list'])
 
-function loadHostModule(pkg) {
+function hostModuleAnchors() {
   const anchors = [
     process.env.DSH_INSTALL_DIR ? `${process.env.DSH_INSTALL_DIR}/package.json` : null,
     process.resourcesPath ? join(process.resourcesPath, 'app.asar', 'dsh', 'package.json') : null,
     join(process.execPath, '..', 'resources', 'app.asar', 'dsh', 'package.json'),
     import.meta.url,
   ].filter(Boolean)
-  for (const anchor of anchors) {
+  return anchors
+}
+
+// Synchronous loader for CommonJS-only packages (.cjs / type: commonjs). Never use require() on ESM.
+function loadHostModule(pkg) {
+  for (const anchor of hostModuleAnchors()) {
     try {
       const req = createRequire(anchor)
       req.resolve(pkg)
       return req(pkg)
-    } catch {
-      // try next anchor
-    }
+    } catch { /* try next anchor */ }
   }
   return null
 }
+
+/**
+ * Race-free loader for ESM host packages. During startup DSH itself is concurrently import()-ing
+ * ESM packages; calling require() on an in-flight ESM graph throws ERR_REQUIRE_ESM_RACE_CONDITION.
+ * Pure path resolution via require.resolve never evaluates modules, and dynamic import() joins
+ * the in-flight module Promise cleanly. Runs before plugin apply() via top-level await.
+ */
+async function loadHostEsmModule(pkg) {
+  for (const anchor of hostModuleAnchors()) {
+    try {
+      const resolved = createRequire(anchor).resolve(pkg)
+      return await import(pathToFileURL(resolved).href)
+    } catch { /* try next anchor */ }
+  }
+  return null
+}
+
+const scopeModulePromise = loadHostEsmModule('@deepseek-ai/dsh-scope')
+const pipelineModulePromise = loadHostEsmModule('@deepseek-ai/dsh-tools/pipeline')
+const dshToolsModulePromise = loadHostEsmModule('@deepseek-ai/dsh-tools')
+
+const [scopeModule, pipelineModule, dshToolsModule] = await Promise.all([
+  scopeModulePromise,
+  pipelineModulePromise,
+  dshToolsModulePromise,
+])
 
 const schemasteryModule = loadHostModule('@deepseek-ai/schemastery')
 if (!schemasteryModule) {
   throw new Error('tool-policy: cannot locate @deepseek-ai/schemastery from known Host anchors')
 }
 const z = schemasteryModule.default || schemasteryModule
-const dshToolsModule = loadHostModule('@deepseek-ai/dsh-tools')
 const defineTool = dshToolsModule?.defineTool
+const scopeApiModule = scopeModule?.scopeOf ? scopeModule : (scopeModule?.default?.scopeOf ? scopeModule.default : null)
 
 export const Config = z.object({
   deny: z.array(z.string()).default(DEFAULT_DENY).volatile(),
@@ -365,7 +396,6 @@ function toCatalogItem(def, sourceMap) {
   }
 }
 
-const pipelineModule = loadHostModule('@deepseek-ai/dsh-tools/pipeline')
 const AgentToolRegistryClass = pipelineModule?.AgentToolRegistry
 const yamlModule = loadHostModule('yaml')
 const yamlParse = yamlModule?.parse || yamlModule?.default?.parse
@@ -588,7 +618,7 @@ export async function collectToolCatalog(ctx, options = {}) {
 
   const agentScopeKey = (ag) => {
     try {
-      const k = loadHostModule('@deepseek-ai/dsh-scope')?.scopeOf?.(ag.ctx)
+      const k = scopeApiModule?.scopeOf?.(ag.ctx)
       return k !== undefined ? k : ag
     } catch { return ag }
   }
@@ -810,7 +840,7 @@ function writeJson(res, status, payload) {
 }
 
 export function createPolicyEngine(ctx, options = {}) {
-  const scopeApi = options.scopeApi || loadHostModule('@deepseek-ai/dsh-scope')
+  const scopeApi = options.scopeApi || scopeApiModule
   let sourceMap = options.sourceMap || collectSourcePackageMap(options)
   const toolsService = ctx.get('tools')
   const systemPrompt = ctx.get('systemPrompt')
@@ -1125,7 +1155,7 @@ export function createPolicyEngine(ctx, options = {}) {
 
     // Self-healing loader lifecycle: never treat a failed or missing registration as cached-complete.
     reconcileLoadTools(st.toolLoaderSlot, {
-      enabled: Boolean(cs.ondemandList.length > 0 && agentTools?.register && typeof defineTool === 'function'),
+      enabled: Boolean(cs.ondemandList.length > 0 && agentTools?.register),
       odKey: cs.ondemandList.join('\u0000') + '\u0001' + (ptcMode ? 'ptc' : 'native'),
       isLive: (def) => isOurLoaderLive(st, def),
       register: (def) => agentTools.register(def),
@@ -1134,7 +1164,7 @@ export function createPolicyEngine(ctx, options = {}) {
       },
       buildDef: () => {
         const description = buildLoadToolsDescription(st, cs.ondemandList, ptcMode)
-        return defineTool({
+        const spec = {
             name: TOOL_LOADER_NAME,
             host: 'independent',
             description,
@@ -1218,7 +1248,8 @@ export function createPolicyEngine(ctx, options = {}) {
               }
               return out.join('\n')
             },
-          })
+          }
+        return typeof defineTool === 'function' ? defineTool(spec) : buildPlainToolDefinition(spec)
       },
     })
   }

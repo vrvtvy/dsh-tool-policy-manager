@@ -9,7 +9,7 @@ window.__ModuleLoader__.load({
     const ZH = {
       nav: '工具策略',
       title: '工具策略管理',
-      versionTag: '0.1.7',
+      versionTag: '0.1.9',
       subtitle: '按预设分别管理工具：常驻（直接给模型完整参数）、按需（平时只给一句话目录，模型用 load_tools 按需加载）、关闭（本预设禁用）、全局黑名单（所有预设硬封死）。所有修改先进入草稿，点「保存并应用」后立即生效并长期保存。',
       guideTitle: '30 秒看懂：常驻 / 按需 / 关闭 / 全局黑名单',
       guideCollapse: '收起说明',
@@ -132,12 +132,20 @@ window.__ModuleLoader__.load({
       blacklistManyOk: '已把 {n} 个工具加入全局黑名单草稿，点顶部「保存并应用」后生效。',
       saveUnsupported: '当前环境不支持配置写入',
       saveRefused: '配置写入被拒绝（控制器返回失败），请重试',
+      tokenTipAlways: '完整定义估算为 {tok}（当前为常驻：每轮对话都把完整参数发给模型）。\n估算口径：name + description + parameters 的 JSON 字符数 ÷ 4，不含接口外层包装字段。',
+      tokenTipOndemand: '完整定义估算为 {tok}。\n当前为按需：平时只在 load_tools 目录中占一行工具名与摘要，模型调用 load_tools 加载后才把完整定义加入上下文。',
+      tokenTipHidden: '完整定义估算为 {tok}。\n当前已对本模型隐藏/封禁，不占模型上下文 token。',
+      tokenTipUnloaded: '完整定义估算为 {tok}。\n当前未向模型开放，不占模型上下文 token。',
+      pkgTokTotal: '合计 {tok}',
+      pkgTokAlways: '当前常驻 {tok}',
+      pkgTokOndemand: '按需折叠 {tok}',
+      pkgTokTip: '基于当前列表中显示的 {n} 个工具估算（清空筛选可看整包完整总量）：\n· 完整定义合计：{total}（全部常驻时约占这么多）\n· 当前常驻部分：{always}（每轮全量发送给模型的部分）\n· 按需折叠部分完整定义：{ondemand}（平时只占目录摘要一行，此处标出其完整定义体量便于对比）\n· 关闭 / 全局黑名单 / 未启用工具：当前不占 token（其完整定义仍计入「合计」便于评估插件体量）\n\n估算口径：name + description + parameters 的 JSON 长度 ÷ 4。',
     }
 
     const EN = {
       nav: 'Tool Policy',
       title: 'Tool Policy',
-      versionTag: '0.1.7',
+      versionTag: '0.1.9',
       subtitle: 'Manage tools per preset: Always-on (full schemas sent every turn), On-demand (only a one-line catalog until the model loads them via load_tools), Off (disabled in this preset), and Global blacklist (hard-blocked in every preset). Edits are kept as a draft until you click Save & Apply.',
       guideTitle: '30-second guide: Always-on / On-demand / Off / Global blacklist',
       guideCollapse: 'Hide guide',
@@ -260,6 +268,14 @@ window.__ModuleLoader__.load({
       blacklistManyOk: 'Added {n} tools to global blacklist draft. Click Save & Apply to apply.',
       saveUnsupported: 'Settings write is not supported in this environment',
       saveRefused: 'Settings write was refused (controller returned failure), please retry',
+      tokenTipAlways: 'Full schema estimate: {tok} (currently Always-on: full parameters are sent to the model every turn).\nFormula: JSON length of name + description + parameters ÷ 4, excluding outer API envelope fields.',
+      tokenTipOndemand: 'Full schema estimate: {tok}.\nCurrently On-demand: only one summary line is listed in the load_tools catalog until the model calls load_tools, which then adds the full schema to context.',
+      tokenTipHidden: 'Full schema estimate: {tok}.\nCurrently hidden/blocked from the model, costing 0 context tokens.',
+      tokenTipUnloaded: 'Full schema estimate: {tok}.\nCurrently not exposed to the model, costing 0 context tokens.',
+      pkgTokTotal: 'Total {tok}',
+      pkgTokAlways: 'Always-on {tok}',
+      pkgTokOndemand: 'Folded {tok}',
+      pkgTokTip: 'Estimated over the {n} tool(s) currently shown in this list (clear filters to see whole-plugin totals):\n· Full-schema total: {total} (approximate cost if all are Always-on)\n· Currently Always-on: {always} (full schemas sent every turn)\n· Full schemas of On-demand tools: {ondemand} (only one catalog line each is sent normally; shown here for comparison)\n· Off / Blacklisted / Not-enabled tools: 0 current cost (their full schemas still count toward Total to show plugin size)\n\nFormula: JSON length of name + description + parameters ÷ 4.',
     }
 
     const EMPTY_LOCALE_SNAP = Object.freeze({ active: '' })
@@ -430,6 +446,12 @@ window.__ModuleLoader__.load({
     }
 
     function fmtTok(n) { return `~${Number(n || 0).toLocaleString()} tok` }
+    function rowTokens(row) { const n = Number(row?.tokens); return Number.isFinite(n) && n > 0 ? n : 50 }
+    function sumRowTokens(rows, pred) {
+      let sum = 0
+      for (const r of rows) if (!pred || pred(r)) sum += rowTokens(r)
+      return sum
+    }
 
     function ToolPolicyPage(props) {
       const localeRt = props.localeRuntime || null
@@ -891,6 +913,14 @@ window.__ModuleLoader__.load({
         const descText = displayToolDesc(row.description)
         const hostBoundTip = isPtcRoot ? t('hostBoundCuaPtcTip') : t('hostBoundCuaNativeTip')
         const hostBoundLabel = isRunCode ? t('runCodeTip') : (isPtcRoot ? t('hostBoundCuaLabelPtc') : t('hostBoundCuaLabelNative'))
+        const fullTok = rowTokens(row)
+        const tokTip = cat === 'always'
+          ? t('tokenTipAlways', { tok: fmtTok(fullTok) })
+          : cat === 'ondemand'
+            ? t('tokenTipOndemand', { tok: fmtTok(fullTok) })
+            : (cat === 'disabled' || cat === 'global')
+              ? t('tokenTipHidden', { tok: fmtTok(fullTok) })
+              : t('tokenTipUnloaded', { tok: fmtTok(fullTok) })
         return h('div', { key: row.name, style: styles.toolRow },
           h('div', { style: styles.toolMeta },
             h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
@@ -902,6 +932,11 @@ window.__ModuleLoader__.load({
                   : renderStatusBadge(row),
               !isHostBound && cat === 'ondemand' && liveUnlockedSet.has(row.name)
                 ? h('span', { style: { ...styles.badge, color: 'var(--dsw-alias-brand-primary)' } }, t('unlockedLiveTag')) : null,
+              h('span', {
+                'data-testid': `tool-tokens-${row.name}`,
+                title: tokTip,
+                style: { ...styles.badge, fontFamily: 'ui-monospace, SFMono-Regular, Consolas, monospace', fontSize: 11, color: 'var(--dsw-alias-label-primary)', whiteSpace: 'nowrap' },
+              }, fmtTok(fullTok)),
             ),
             descText ? h('div', { style: styles.toolDesc, title: row.description }, descText.length > 240 ? descText.slice(0, 240) + '…' : descText) : null,
             row.packages.length > 0 ? h('div', { style: styles.row },
@@ -1208,6 +1243,15 @@ window.__ModuleLoader__.load({
                 const isCol = Boolean(collapsedPkgs[pkgKey])
                 const zhTitle = isZh ? getPkgZhTitle(pkgKey) : ''
                 const pkgDesc = getPkgDescText(pkgKey)
+                const pkgTotalTok = sumRowTokens(rows)
+                const pkgAlwaysTok = sumRowTokens(rows, (r) => rowCats(r) === 'always')
+                const pkgOndemandTok = sumRowTokens(rows, (r) => rowCats(r) === 'ondemand')
+                const pkgTokTitle = t('pkgTokTip', {
+                  n: rows.length,
+                  total: fmtTok(pkgTotalTok),
+                  always: fmtTok(pkgAlwaysTok),
+                  ondemand: fmtTok(pkgOndemandTok),
+                })
                 return h('div', { key: `pkgcard:${pkgKey}`, style: styles.pkgGroupCard },
                   h('div', { style: styles.pkgGroupHead },
                     h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', cursor: 'pointer' }, onClick: () => setCollapsedPkgs((prev) => ({ ...prev, [pkgKey]: !prev[pkgKey] })) },
@@ -1226,6 +1270,21 @@ window.__ModuleLoader__.load({
                         style: { ...styles.badge, fontSize: 11, color: 'var(--dsw-alias-label-secondary)', border: '1px solid var(--dsw-alias-border-l2)' },
                       }, t('statusPluginOn')) : null,
                       h('span', { style: { fontSize: 11.5, color: 'var(--dsw-alias-label-secondary)', flexShrink: 0 } }, t('toolCountUnit', { n: rows.length })),
+                      h('span', {
+                        title: pkgTokTitle,
+                        'data-testid': `pkg-tokens-total-${pkgKey}`,
+                        style: { fontSize: 11.5, color: 'var(--dsw-alias-label-primary)', fontWeight: 600, flexShrink: 0 },
+                      }, t('pkgTokTotal', { tok: fmtTok(pkgTotalTok) })),
+                      h('span', {
+                        title: pkgTokTitle,
+                        'data-testid': `pkg-tokens-always-${pkgKey}`,
+                        style: { fontSize: 11.5, color: 'var(--dsw-alias-label-secondary)', flexShrink: 0 },
+                      }, t('pkgTokAlways', { tok: fmtTok(pkgAlwaysTok) })),
+                      pkgOndemandTok > 0 ? h('span', {
+                        title: pkgTokTitle,
+                        'data-testid': `pkg-tokens-ondemand-${pkgKey}`,
+                        style: { fontSize: 11.5, color: 'var(--dsw-alias-brand-primary)', flexShrink: 0 },
+                      }, t('pkgTokOndemand', { tok: fmtTok(pkgOndemandTok) })) : null,
                     ),
                     h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
                       pkgBulkButtonsForTab().map((b) => h('button', {
