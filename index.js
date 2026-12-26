@@ -3,12 +3,18 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { createRequire } from 'node:module'
 import {
+  CUA_HOST_TOOL_NAMES,
+  CUA_PACKAGE_NAME,
   TOOL_LOADER_NAME,
+  buildCuaToolDefinitions,
   computePolicyState,
   estimateToolTokens,
   foldExposureFromEvents,
+  isRestrictableTool,
   normalizePresetPolicy,
   readSessionEvents,
+  reconcileLoadTools,
+  resolveCuaPresetToolName,
   summarizeToolDescription,
   uniqueStrings,
 } from './policy.js'
@@ -221,11 +227,26 @@ export function collectSourcePackageMap(options = {}) {
     let dirs = []
     try { dirs = readdirSync(officialRoot) } catch { dirs = [] }
     for (const dir of dirs) {
-      if (!/^dsh-(tool|web|bash|pwsh|skill|goal|jobs|present|schedule|subagent|session|agent)/.test(dir)) continue
+      if (!/^dsh-(cua|tool|web|bash|pwsh|skill|goal|jobs|present|schedule|subagent|session|agent)/.test(dir)) continue
       const pkgDir = join(officialRoot, dir)
       try { if (!statSync(pkgDir).isDirectory()) continue } catch { continue }
       absorbPackage(`@deepseek-ai/${dir}`, pkgDir)
     }
+  }
+
+  // dsh-cua registers plain object literals via installCuaTools / new PtcToolRegistry rather than
+  // defineTool / tools.register, so attribute its two model/program entry names explicitly.
+  const cuaPkgDir = officialRoot
+    ? join(officialRoot, 'dsh-cua')
+    : (profileDir ? join(profileDir, 'node_modules', ...CUA_PACKAGE_NAME.split('/')) : null)
+  if (cuaPkgDir && existsSync(cuaPkgDir)) {
+    pkgDirs.set(CUA_PACKAGE_NAME, cuaPkgDir)
+    for (const def of buildCuaToolDefinitions()) {
+      byName.set(def.name, { description: def.description, packages: new Set([CUA_PACKAGE_NAME]) })
+    }
+    // Attribution only: CUA lives in the Agent's own layer and cannot be hidden via restrict,
+    // and its section name is not tool:/mcp:, so resolveTargetSections never blanks it.
+    sectionTools.set('computer-use:dsh-cua', new Set(buildCuaToolDefinitions().map((d) => d.name)))
   }
 
   // Known family sections for official packages whose sections live in a shared file.
@@ -330,12 +351,16 @@ function safeGetAll(toolsService, scope, passScope) {
 function toCatalogItem(def, sourceMap) {
   const desc = typeof def?.description === 'string' ? def.description : ''
   const src = sourceMap?.byName?.get(def.name)
+  const pkgs = new Set(src ? [...src.packages] : [])
+  if (CUA_HOST_TOOL_NAMES.has(def.name)) pkgs.add(CUA_PACKAGE_NAME)
   return {
     name: def.name,
     description: desc || src?.description || '',
     tokens: estimateToolTokens(def),
-    packages: src ? [...src.packages].sort() : [],
+    packages: [...pkgs].sort(),
     inRuntime: true,
+    nonRestrictable: !isRestrictableTool(def.name),
+    hostAgentInjected: CUA_HOST_TOOL_NAMES.has(def.name),
   }
 }
 
@@ -422,6 +447,37 @@ function readActiveLoaderPackages(ctx) {
     }
   } catch { /* ignore */ }
   return [...set].sort()
+}
+
+/** Resolve effective dsh-cua `agentPreset` config from active Loader entries (schema default is 'ptc'). */
+function readCuaAgentPresetTarget(ctx) {
+  try {
+    const loader = (typeof ctx.get === 'function' ? ctx.get('loader') : null) || ctx.loader
+    for (const entry of loader?.entries?.() ?? []) {
+      if (!entry || entry.fiber === undefined || entry.disabled) continue
+      if (packageNameFromModuleSpec(entry.options?.name) !== CUA_PACKAGE_NAME) continue
+      const target = entry.options?.config?.agentPreset
+      if (target === false) return false
+      if (typeof target === 'string' && target.trim()) return target.trim()
+      return 'ptc'
+    }
+  } catch { /* fall through */ }
+  return 'ptc'
+}
+
+/** 'ptc' when the selected root is PtcToolRegistry (model entry is run_code only); else 'native' / 'unknown'. */
+function detectPresetRootKind(toolsService, scopeKey) {
+  try {
+    if (typeof toolsService?.selectRoot === 'function') {
+      const root = toolsService.selectRoot(scopeKey)
+      if (root && root.constructor?.name === 'PtcToolRegistry') return 'ptc'
+    }
+  } catch { /* fall through */ }
+  try {
+    const all = toolsService.getAll(scopeKey)
+    if (Array.isArray(all) && all.length === 1 && all[0]?.name === 'run_code') return 'ptc'
+    return 'native'
+  } catch { return 'unknown' }
 }
 
 function safeLayerValues(namedEntries) {
@@ -520,7 +576,11 @@ export async function collectToolCatalog(ctx, options = {}) {
   const presetTools = {}
   const presetDiagnostics = {}
   const presetEnabledPackages = {}
+  const presetRootKinds = {}
   const activeLoaderPackages = readActiveLoaderPackages(ctx)
+  const cuaEnabled = activeLoaderPackages.includes(CUA_PACKAGE_NAME)
+  const cuaAgentPreset = readCuaAgentPresetTarget(ctx)
+  const cuaDefsByName = new Map(buildCuaToolDefinitions().map((d) => [d.name, d]))
   let scannedScopePresets = 0
   const liveAgents = ctx.get('agents')?.list?.() ?? []
 
@@ -549,6 +609,7 @@ export async function collectToolCatalog(ctx, options = {}) {
           .filter((d) => d?.name && !EXCLUDED_POOL_NAMES.has(d.name))
           .map((d) => toCatalogItem(d, sourceMap))
         presetTools[preset.id] = fallbackDefs
+        presetRootKinds[preset.id] = detectPresetRootKind(toolsService, undefined)
         presetDiagnostics[preset.id] = { via: 'unscoped-no-acquire', count: fallbackDefs.length }
         continue
       }
@@ -565,10 +626,12 @@ export async function collectToolCatalog(ctx, options = {}) {
       } catch (error) {
         const msg = String(error?.message || error)
         presetTools[preset.id] = []
+        presetRootKinds[preset.id] = 'unknown'
         presetDiagnostics[preset.id] = { via: 'acquire-failed', count: 0, acquireError: msg, broken: preset.broken }
         continue
       }
       try {
+        presetRootKinds[preset.id] = detectPresetRootKind(toolsService, lease.key)
         const map = new Map()
         for (const def of collectPresetCandidatePool(toolsService, lease.key, rootAllow, presetMeta.declaredPackages, sourceMap)) {
           if (def?.name && !EXCLUDED_POOL_NAMES.has(def.name)) map.set(def.name, toCatalogItem(def, sourceMap))
@@ -581,6 +644,13 @@ export async function collectToolCatalog(ctx, options = {}) {
           for (const def of safeGetAll(toolsService, agentScopeKey(ag), true)) {
             if (def?.name && !EXCLUDED_POOL_NAMES.has(def.name) && !map.has(def.name)) map.set(def.name, toCatalogItem(def, sourceMap))
           }
+        }
+        // CUA entries live on each live Agent's own layer (invisible on PTC root getAll). Add the
+        // mode-appropriate entry deterministically so listing never flickers with live sessions.
+        if (cuaEnabled) {
+          const cuaToolName = resolveCuaPresetToolName(preset.id, cuaAgentPreset)
+          const cuaDef = cuaDefsByName.get(cuaToolName)
+          if (cuaDef && !map.has(cuaToolName)) map.set(cuaToolName, toCatalogItem(cuaDef, sourceMap))
         }
         presetTools[preset.id] = [...map.values()].sort((a, b) => a.name.localeCompare(b.name))
         presetDiagnostics[preset.id] = {
@@ -623,6 +693,8 @@ export async function collectToolCatalog(ctx, options = {}) {
       presetNames,
       presetTools,
       presetDiagnostics,
+      presetRootKinds,
+      cuaAgentPreset,
       allTools,
       staticOnly,
       packageMeta: options.packageMeta || readPackageMeta(sourceMap.pkgDirs),
@@ -638,7 +710,7 @@ export async function collectToolCatalog(ctx, options = {}) {
   }
 
   return {
-    ok: true, presets, presetNames, presetTools, allTools: [], staticOnly: [], packageMeta: options.packageMeta || readPackageMeta(sourceMap.pkgDirs), activeLoaderPackages, presetEnabledPackages,
+    ok: true, presets, presetNames, presetTools, presetRootKinds, cuaAgentPreset, allTools: [], staticOnly: [], packageMeta: options.packageMeta || readPackageMeta(sourceMap.pkgDirs), activeLoaderPackages, presetEnabledPackages,
     agentCount: 0, presetCount: presets.length, scannedScopePresets: 0,
     scannedPackages: sourceMap.scannedPackages, sectionOwnerCount: sourceMap.sectionTools.size, fetchedAt: Date.now(),
   }
@@ -744,7 +816,7 @@ export function createPolicyEngine(ctx, options = {}) {
     const cfg = options.config ?? {}
     const denyRaw = unwrapVolatile(cfg.deny)
     const deny = Array.isArray(denyRaw)
-      ? [...new Set(denyRaw.map((x) => String(x ?? '').trim()).filter((x) => x && x !== 'run_code'))]
+      ? [...new Set(denyRaw.map((x) => String(x ?? '').trim()).filter((x) => isRestrictableTool(x)))]
       : DEFAULT_DENY
     const presetsRaw = unwrapVolatile(cfg.presets)
     const presets = presetsRaw && typeof presetsRaw === 'object' && !Array.isArray(presetsRaw) ? presetsRaw : {}
@@ -782,6 +854,11 @@ export function createPolicyEngine(ctx, options = {}) {
           const defs = collectPresetCandidatePool(toolsService, lease.key, presetMeta.rootAllow, presetMeta.declaredPackages, sourceMap)
           const defMap = new Map()
           for (const d of defs) if (d?.name) defMap.set(d.name, d)
+          if (readActiveLoaderPackages(ctx).includes(CUA_PACKAGE_NAME)) {
+            const cuaToolName = resolveCuaPresetToolName(presetId, readCuaAgentPresetTarget(ctx))
+            const cuaDef = buildCuaToolDefinitions().find((d) => d.name === cuaToolName)
+            if (cuaDef && !defMap.has(cuaToolName)) defMap.set(cuaToolName, cuaDef)
+          }
           poolDefsByPreset.set(presetId, defMap)
           poolNamesByPreset.set(presetId, new Set(defMap.keys()))
           for (const n of defMap.keys()) runtimeNameSet.add(n)
@@ -841,13 +918,28 @@ export function createPolicyEngine(ctx, options = {}) {
     return target.sort((a, b) => a.name.localeCompare(b.name))
   }
 
-  const disposeDisposers = (st) => {
+  const disposeDisposers = (st, includeLoader = true) => {
     const d = st.disposers
     for (const fn of d.sections) { try { fn() } catch { /* ignore */ } }
-    if (d.toolList) { try { d.toolList() } catch { /* ignore */ } }
+    if (includeLoader && st.toolLoaderSlot?.disposer) { try { st.toolLoaderSlot.disposer() } catch { /* ignore */ } }
+    if (includeLoader) st.toolLoaderSlot = { disposer: null, def: null, odKey: '', warned: false }
     if (d.guard) { try { d.guard() } catch { /* ignore */ } }
     if (d.restrict) { try { d.restrict() } catch { /* ignore */ } }
-    st.disposers = { restrict: null, guard: null, toolList: null, sections: [] }
+    st.disposers = { restrict: null, guard: null, sections: [] }
+  }
+
+  /** True only when our exact registered load_tools definition is still resolvable in this agent's scope chain. */
+  const isOurLoaderLive = (st, def) => {
+    if (!st.toolLoaderSlot?.disposer || !def) return false
+    try {
+      if (typeof toolsService?.getRegistration === 'function') {
+        return toolsService.getRegistration(TOOL_LOADER_NAME, st.scopeKey) === def
+      }
+      return safeGetAll(toolsService, st.agent, true).includes(def)
+    } catch {
+      // Transient composition/read failure: keep the disposer we already hold rather than thrashing.
+      return true
+    }
   }
 
   const pkgShortLabel = (pkg) => String(pkg || '').replace(/^@deepseek-ai\//, '') || '其他工具'
@@ -890,7 +982,7 @@ export function createPolicyEngine(ctx, options = {}) {
    * churns the load_tools schema or invalidates KV cache).
    * Lists exact tool names + short one-line capability summary grouped by plugin package.
    */
-  const buildLoadToolsDescription = (st, ondemandList) => {
+  const buildLoadToolsDescription = (st, ondemandList, ptcMode = false) => {
     const byPkg = new Map()
     for (const name of [...ondemandList].sort()) {
       const pkgs = sourceMap.byName.get(name)?.packages
@@ -903,10 +995,16 @@ export function createPolicyEngine(ctx, options = {}) {
       '加载按需（懒加载）工具。当前预设把一部分工具设为按需加载：它们的功能完整可用，但完整参数 schema 平时收起以节省上下文，因此暂时不在你的工具列表中。',
       '使用规则：',
       `1. 下方【按需工具目录】按插件列出了全部按需工具（格式：工具名：功能简介，摘自工具描述）。当你判断任务需要其中某项能力、而该工具又不在你当前的工具列表中时，先用本工具加载，不要凭印象猜它的参数。`,
-      `2. 调用格式：${TOOL_LOADER_NAME}({ names: ["工具名1", "工具名2"] })。names 填目录中的精确工具名；一次可以传入多个本次任务需要的工具，但只加载你接下来真正要用的，不要整批盲载。`,
-      '3. 加载成功后：本工具的返回结果会直接给出完整描述与参数 JSON Schema；同时这些工具从下一个模型步骤起加入你的工具列表，可按原名直接调用。本会话内已加载的工具持续有效（上下文压缩后也保持），切勿重复加载。',
+      ptcMode
+        ? `2. 当前为 PTC 模式：请在 run_code 程序里用 await tools.${TOOL_LOADER_NAME}({ names: ["工具名1", "工具名2"] }) 调用本工具，并用 inspect(...) 查看它返回的完整描述与参数 JSON Schema。names 填目录中的精确工具名；一次只加载你接下来真正要用的，不要整批盲载。`
+        : `2. 调用格式：${TOOL_LOADER_NAME}({ names: ["工具名1", "工具名2"] })。names 填目录中的精确工具名；一次可以传入多个本次任务需要的工具，但只加载你接下来真正要用的，不要整批盲载。`,
+      ptcMode
+        ? '3. 加载成功后：从下一个模型步骤起，这些工具加入 run_code 中可调用的 tools.* 列表（PTC 下模型直接函数声明仍只有 run_code，不新增独立函数声明）。本会话内已加载的工具持续有效（上下文压缩后也保持），切勿重复加载。'
+        : '3. 加载成功后：本工具的返回结果会直接给出完整描述与参数 JSON Schema；同时这些工具从下一个模型步骤起加入你的工具列表，可按原名直接调用。本会话内已加载的工具持续有效（上下文压缩后也保持），切勿重复加载。',
       '',
-      `【按需工具目录】（共 ${ondemandList.length} 个；已在你的工具列表中出现的工具说明已加载，直接调用即可）`,
+      ptcMode
+        ? `【按需工具目录】（共 ${ondemandList.length} 个；已在 run_code 的 tools.* 列表中出现的说明已加载，直接调用即可）`
+        : `【按需工具目录】（共 ${ondemandList.length} 个；已在你的工具列表中出现的工具说明已加载，直接调用即可）`,
     ]
     for (const [label, names] of [...byPkg.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
       lines.push(`▪ ${label}`)
@@ -953,45 +1051,68 @@ export function createPolicyEngine(ctx, options = {}) {
 
     st.cs = cs
     st.policyNorm = policyNorm
+    const ptcMode = detectPresetRootKind(toolsService, st.scopeKey) === 'ptc'
 
     const sig = JSON.stringify({
       p: st.presetId,
       h: cs.hiddenList,
       od: cs.ondemandList,
       secs: targetSections.map((s) => s.name),
+      ptc: ptcMode,
     })
-    if (st.initialized && st.sig === sig) return
-    st.sig = sig
-    st.initialized = true
-
-    disposeDisposers(st)
     const agentTools = st.agent.ctx?.tools
     const agentSp = st.agent.ctx?.systemPrompt
 
-    if (cs.hiddenList.length > 0 && agentTools?.restrict) {
-      try {
-        st.disposers.restrict = agentTools.restrict({ deny: cs.hiddenList })
-      } catch (error) {
-        ctx.logger?.warn?.(`tool-policy: restrict failed for ${st.agent?.id}: ${String(error?.message || error)}`)
-      }
-    }
+    // Restrict/guard/section masks rebuild only when their own inputs change.
+    if (!st.initialized || st.sig !== sig) {
+      st.sig = sig
+      st.initialized = true
+      disposeDisposers(st, false)
 
-    if (agentTools?.guard) {
-      try {
-        st.disposers.guard = agentTools.guard((exec) => guardDenialReason(exec?.name, st.cs ?? cs))
-      } catch (error) {
-        ctx.logger?.warn?.(`tool-policy: guard failed for ${st.agent?.id}: ${String(error?.message || error)}`)
-      }
-    }
-
-    if (cs.ondemandList.length > 0 && agentTools?.register && typeof defineTool === 'function') {
-      // Avoid clobbering another plugin's load_tools if one exists outside our own agent layer.
-      let existing = null
-      try { existing = toolsService?.get?.(TOOL_LOADER_NAME, st.agent) } catch { existing = null }
-      if (!existing) {
-        const description = buildLoadToolsDescription(st, cs.ondemandList)
+      if (cs.hiddenList.length > 0 && agentTools?.restrict) {
         try {
-          st.disposers.toolList = agentTools.register(defineTool({
+          st.disposers.restrict = agentTools.restrict({ deny: cs.hiddenList })
+        } catch (error) {
+          ctx.logger?.warn?.(`tool-policy: restrict failed for ${st.agent?.id}: ${String(error?.message || error)}`)
+        }
+      }
+
+      if (agentTools?.guard) {
+        try {
+          st.disposers.guard = agentTools.guard((exec) => guardDenialReason(exec?.name, st.cs ?? cs))
+        } catch (error) {
+          ctx.logger?.warn?.(`tool-policy: guard failed for ${st.agent?.id}: ${String(error?.message || error)}`)
+        }
+      }
+
+      if (agentSp?.section && targetSections.length > 0) {
+        for (const item of targetSections) {
+          try {
+            st.disposers.sections.push(agentSp.section({
+              name: item.name,
+              order: item.order,
+              text: '',
+              interpolate: false,
+            }))
+          } catch (error) {
+            ctx.logger?.warn?.(`tool-policy: section override failed for ${item.name}: ${String(error?.message || error)}`)
+          }
+        }
+      }
+    }
+
+    // Self-healing loader lifecycle: never treat a failed or missing registration as cached-complete.
+    reconcileLoadTools(st.toolLoaderSlot, {
+      enabled: Boolean(cs.ondemandList.length > 0 && agentTools?.register && typeof defineTool === 'function'),
+      odKey: cs.ondemandList.join('\u0000') + '\u0001' + (ptcMode ? 'ptc' : 'native'),
+      isLive: (def) => isOurLoaderLive(st, def),
+      register: (def) => agentTools.register(def),
+      onError: (error) => {
+        ctx.logger?.warn?.(`tool-policy: failed to register ${TOOL_LOADER_NAME} for ${st.agent?.id} (will retry on next update): ${String(error?.message || error)}`)
+      },
+      buildDef: () => {
+        const description = buildLoadToolsDescription(st, cs.ondemandList, ptcMode)
+        return defineTool({
             name: TOOL_LOADER_NAME,
             host: 'independent',
             description,
@@ -1024,10 +1145,11 @@ export function createPolicyEngine(ctx, options = {}) {
               const alreadyLoaded = []
               const alreadyAlways = []
               const deniedList = []
+              const hostBoundList = []
               const notFound = []
 
               for (const n of requested) {
-                if (n === 'run_code') { deniedList.push(n); continue }
+                if (!isRestrictableTool(n)) { hostBoundList.push(n); continue }
                 if (curCs.globalSet.has(n) || curCs.presetDisabled.has(n)) { deniedList.push(n); continue }
                 if (ondemandSet.has(n)) {
                   if (wasUnlocked.has(n)) alreadyLoaded.push(n)
@@ -1043,7 +1165,9 @@ export function createPolicyEngine(ctx, options = {}) {
               const out = []
               if (loadedNow.length > 0) {
                 out.push(`✅ 已加载 ${loadedNow.length} 个按需工具：${loadedNow.join(', ')}。`)
-                out.push('从下一个模型步骤起它们已在你的工具列表中，可直接按原名调用（本会话持续有效，无需再次 load_tools）。以下参数 JSON Schema 也可直接用于构造调用：')
+                out.push(ptcMode
+                  ? '从下一个模型步骤起，可在 run_code 程序里用 await tools.<工具名>(args) 调用它们（PTC 下直接函数声明仍只有 run_code；本会话持续有效，无需再次 load_tools）。以下参数 JSON Schema 可直接用于构造参数：'
+                  : '从下一个模型步骤起它们已在你的工具列表中，可直接按原名调用（本会话持续有效，无需再次 load_tools）。以下参数 JSON Schema 也可直接用于构造调用：')
                 for (const n of loadedNow) {
                   const def = lookupToolDef(st, n)
                   const desc = String(def?.description || sourceMap.byName.get(n)?.description || '').trim()
@@ -1054,38 +1178,23 @@ export function createPolicyEngine(ctx, options = {}) {
                   out.push(`参数 JSON Schema：${paramsJson}`)
                 }
               }
-              if (alreadyLoaded.length > 0) out.push(`\n已处于加载状态、直接调用即可（无需重复加载）：${alreadyLoaded.join(', ')}`)
-              if (alreadyAlways.length > 0) out.push(`\n以下是常驻工具，已在你的工具列表中，无需加载、请直接按原名调用：${alreadyAlways.join(', ')}`)
+              if (alreadyLoaded.length > 0) out.push(ptcMode
+                ? `\n已处于加载状态，可直接在 run_code 中用 tools.工具名(...) 调用（无需重复加载）：${alreadyLoaded.join(', ')}`
+                : `\n已处于加载状态、直接调用即可（无需重复加载）：${alreadyLoaded.join(', ')}`)
+              if (alreadyAlways.length > 0) out.push(ptcMode
+                ? `\n以下是常驻工具，可直接在 run_code 中用 tools.工具名(...) 调用、无需加载：${alreadyAlways.join(', ')}`
+                : `\n以下是常驻工具，已在你的工具列表中，无需加载、请直接按原名调用：${alreadyAlways.join(', ')}`)
               if (deniedList.length > 0) out.push(`\n已被策略关闭或全局黑名单封禁、无法加载：${deniedList.join(', ')}`)
+              if (hostBoundList.length > 0) out.push(`\n以下工具由宿主直接挂载（PTC 入口 run_code 或电脑操作工具），不支持按需懒加载，按原有方式直接使用即可：${hostBoundList.join(', ')}`)
               if (notFound.length > 0) {
                 const sample = curCs.ondemandList.slice(0, 20).join(', ')
                 out.push(`\n未找到名为按需工具：${notFound.join(', ')}。names 必须填写【按需工具目录】中的精确工具名。可选示例：${sample}`)
               }
               return out.join('\n')
             },
-          }))
-        } catch (error) {
-          ctx.logger?.warn?.(`tool-policy: failed to register ${TOOL_LOADER_NAME} for ${st.agent?.id}: ${String(error?.message || error)}`)
-        }
-      } else {
-        ctx.logger?.warn?.(`tool-policy: tool named ${TOOL_LOADER_NAME} already exists for ${st.agent?.id}; skipping registration to avoid conflict`)
-      }
-    }
-
-    if (agentSp?.section && targetSections.length > 0) {
-      for (const item of targetSections) {
-        try {
-          st.disposers.sections.push(agentSp.section({
-            name: item.name,
-            order: item.order,
-            text: '',
-            interpolate: false,
-          }))
-        } catch (error) {
-          ctx.logger?.warn?.(`tool-policy: section override failed for ${item.name}: ${String(error?.message || error)}`)
-        }
-      }
-    }
+          })
+      },
+    })
   }
 
   const disposeState = (agent) => {
@@ -1111,7 +1220,8 @@ export function createPolicyEngine(ctx, options = {}) {
         foldCache: null,
         descriptions: new Map(),
         liveDefs: new Map(),
-        disposers: { restrict: null, guard: null, toolList: null, sections: [] },
+        disposers: { restrict: null, guard: null, sections: [] },
+        toolLoaderSlot: { disposer: null, def: null, odKey: '', warned: false },
         cleanups: [],
         initialized: false,
         sig: '',

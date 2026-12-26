@@ -1,7 +1,117 @@
 export const TOOL_LOADER_NAME = 'load_tools'
 export const LEGACY_TOOL_LIST_NAME = 'tool_list'
 
-const RESERVED_NAME = 'run_code'
+export const CUA_PACKAGE_NAME = '@deepseek-ai/dsh-cua'
+export const CUA_RAW_TOOL_NAME = 'cua'
+export const CUA_PROGRAM_TOOL_NAME = 'cua_run_code'
+
+/**
+ * Names that agent-scoped tools.restrict() cannot fold:
+ * - run_code: reserved PTC program entry (restrict explicitly rejects it).
+ * - cua / cua_run_code: dsh-cua registers them into createScope(agent.ctx, agent), the Agent's
+ *   OWN scope layer. dsh-tools exempts own-layer registrations and inclusions from restrict()
+ *   (visible() adds own candidates without checking admits(); getRegistration() returns own first).
+ */
+export const NON_RESTRICTABLE_TOOL_NAMES = new Set(['run_code', CUA_RAW_TOOL_NAME, CUA_PROGRAM_TOOL_NAME])
+export const CUA_HOST_TOOL_NAMES = new Set([CUA_RAW_TOOL_NAME, CUA_PROGRAM_TOOL_NAME])
+
+export function isRestrictableTool(name) {
+  return Boolean(name) && !NON_RESTRICTABLE_TOOL_NAMES.has(name)
+}
+
+/** Static catalog definitions for dsh-cua (its runtime passes plain objects, not defineTool literals). */
+export function buildCuaToolDefinitions() {
+  return [
+    {
+      name: CUA_RAW_TOOL_NAME,
+      description: 'Inspect desktop access, select an application and window, read accessibility state, capture screenshots or dispatch input. Use appHandle from getApp; verify actions by reading fresh state.',
+      parameters: {
+        type: 'object',
+        description: 'Computer-use request envelope dispatched to the desktop provider (method + params, or method-specific arguments).',
+        properties: {
+          method: {
+            type: 'string',
+            description: 'Operation to run on an app/window or desktop state, such as getCapabilities, getApp, findApps, getScreenshot, getAccessibilityTree, click, pressKey, typeText, scroll, drag.',
+          },
+          params: { type: 'object', description: 'Arguments specific to the selected computer-use method.' },
+        },
+      },
+    },
+    {
+      name: CUA_PROGRAM_TOOL_NAME,
+      description: 'Run a TypeScript program to observe and operate desktop applications. The global cua object is ready to use; retain application and window objects across calls. Call other session tools directly outside cua_run_code. Use inspect(...values) to display selected text and images.',
+      parameters: {
+        type: 'object',
+        properties: {
+          code: { type: 'string', description: 'TypeScript program to execute in the persistent computer-use runtime with global cua available.' },
+          description: { type: 'string', description: 'Clear, concise description of what this program does in active voice, 5-10 words.' },
+        },
+      },
+    },
+  ]
+}
+
+/**
+ * dsh-cua exposes raw `cua` on its configured agentPreset (default "ptc") and `cua_run_code` on other presets.
+ * When agentPresetTarget === false, dsh-cua registers raw `cua` globally for every preset.
+ */
+export function resolveCuaPresetToolName(presetId, agentPresetTarget = 'ptc') {
+  if (agentPresetTarget === false) return CUA_RAW_TOOL_NAME
+  if (typeof agentPresetTarget === 'string' && agentPresetTarget && presetId === agentPresetTarget) return CUA_RAW_TOOL_NAME
+  return CUA_PROGRAM_TOOL_NAME
+}
+
+/**
+ * Reconcile one agent's load_tools registration slot ({ disposer, def, odKey, warned }).
+ * Pure orchestration (host register / isLive injected) so node:test can cover it without host modules.
+ *
+ * Guarantees:
+ * - A healthy live registration with an unchanged catalog is kept untouched (no KV-cache churn).
+ * - If registration threw once or a foreign load_tools temporarily occupied the name and later vanished,
+ *   later calls retry instead of latching into a permanently missing loader.
+ * - If the tool vanishes from its scope (isLive false) or odKey changed, it is re-registered cleanly.
+ * - Errors notify onError only once per consecutive failure streak (slot.warned), never spamming.
+ */
+export function reconcileLoadTools(slot, { enabled, odKey, isLive, register, buildDef, onError }) {
+  if (!enabled) {
+    if (slot.disposer) { try { slot.disposer() } catch { /* ignore */ } }
+    slot.disposer = null
+    slot.def = null
+    slot.odKey = ''
+    slot.warned = false
+    return 'removed'
+  }
+
+  if (slot.disposer && slot.odKey === odKey && isLive(slot.def)) {
+    slot.warned = false
+    return 'present'
+  }
+
+  if (slot.disposer) { try { slot.disposer() } catch { /* ignore */ } }
+  slot.disposer = null
+  slot.def = null
+  slot.odKey = ''
+
+  try {
+    const def = buildDef()
+    const disposer = register(def)
+    if (typeof disposer !== 'function') throw new Error('register() did not return a disposer function')
+    slot.disposer = disposer
+    slot.def = def
+    slot.odKey = odKey
+    slot.warned = false
+    return 'present'
+  } catch (error) {
+    slot.disposer = null
+    slot.def = null
+    slot.odKey = ''
+    if (!slot.warned) {
+      slot.warned = true
+      onError?.(error)
+    }
+    return 'failed'
+  }
+}
 
 export function uniqueStrings(value) {
   if (!Array.isArray(value)) return []
@@ -35,7 +145,7 @@ export function matchesAnyPattern(name, patterns) {
 }
 
 function cleanToolNames(value) {
-  return uniqueStrings(value).filter((n) => n !== RESERVED_NAME)
+  return uniqueStrings(value).filter((n) => isRestrictableTool(n))
 }
 
 /**
@@ -56,7 +166,7 @@ export function normalizePresetPolicy(raw, candidateNames = []) {
       const members = new Set(cleanToolNames(g.tools))
       if (Array.isArray(g.patterns) && candidateNames.length > 0) {
         for (const n of candidateNames) {
-          if (matchesAnyPattern(n, g.patterns) && n !== RESERVED_NAME) members.add(n)
+          if (matchesAnyPattern(n, g.patterns) && isRestrictableTool(n)) members.add(n)
         }
       }
       for (const m of members) {
@@ -112,7 +222,7 @@ export function computePolicyState({ globalDeny = [], policy, presetToolNames = 
     }
   }
 
-  const hiddenList = [...hidden].filter((n) => n && n !== RESERVED_NAME).sort()
+  const hiddenList = [...hidden].filter((n) => isRestrictableTool(n)).sort()
   return { hidden, hiddenList, reasonMap, ondemandList, ondemandSet, presetDisabled, globalSet, unlockedSet }
 }
 

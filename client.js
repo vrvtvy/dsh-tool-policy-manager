@@ -9,7 +9,7 @@ window.__ModuleLoader__.load({
     const ZH = {
       nav: '工具策略',
       title: '工具策略管理',
-      versionTag: '0.1.0',
+      versionTag: '0.1.5',
       subtitle: '按预设分别管理工具：常驻（直接给模型完整参数）、按需（平时只给一句话目录，模型用 load_tools 按需加载）、关闭（本预设禁用）、全局黑名单（所有预设硬封死）。所有修改先进入草稿，点「保存并应用」后立即生效并长期保存。',
       guideTitle: '30 秒看懂：常驻 / 按需 / 关闭 / 全局黑名单',
       guideCollapse: '收起说明',
@@ -89,6 +89,12 @@ window.__ModuleLoader__.load({
       pkgBlacklist: '整包拉黑',
       pkgUnblacklist: '整包移出黑名单',
       runCodeTip: 'PTC 入口（保留）',
+      hostBoundBadge: '不支持按需懒加载',
+      hostBoundCuaLabelNative: '直接可用',
+      hostBoundCuaLabelPtc: 'run_code 内 tools.cua 可用',
+      hostBoundCuaNativeTip: '由电脑操作插件直接挂到每个会话自身的工具作用域（Agent 本层），不支持按需懒加载（也不支持本预设关闭或全局拉黑），请直接按原有方式使用。',
+      hostBoundCuaPtcTip: 'PTC 模式下模型直接函数入口只有 run_code，电脑操作在 run_code 程序内使用（tools.cua 或 bridge 连接的 cua）；它挂在会话本层，不支持按需懒加载（也不支持关闭或拉黑）。',
+      ptcPresetNotice: 'PTC 模式说明：模型直接拿到的函数声明只有 run_code。下方其余工具是 run_code 程序内可调用的 tools.* 绑定——对它们设置「按需/关闭/拉黑」会从 tools.* 和 tools:sdk 提示词签名中隐藏（按需工具在 run_code 里用 await tools.load_tools({ names: [...] }) 加载）。cua 等宿主本层注入的工具不支持按需懒加载。',
       emptyRows: '当前筛选条件下没有工具。',
       footerNote: '说明：「按需」工具一旦在某会话中被模型通过 load_tools 加载，就在该会话剩余时间内保持可用（重启/恢复会话也会根据会话记录自动恢复）。修改只影响对应预设的会话；所有配置优先级为：全局黑名单 > 本预设关闭 > 按需 > 常驻。',
       loadedToolsTip: '提示词说明段落也会随工具收起而自动隐藏、随加载恢复。',
@@ -128,7 +134,7 @@ window.__ModuleLoader__.load({
     const EN = {
       nav: 'Tool Policy',
       title: 'Tool Policy',
-      versionTag: '0.1.0',
+      versionTag: '0.1.5',
       subtitle: 'Manage tools per preset: Always-on (full schemas sent every turn), On-demand (only a one-line catalog until the model loads them via load_tools), Off (disabled in this preset), and Global blacklist (hard-blocked in every preset). Edits are kept as a draft until you click Save & Apply.',
       guideTitle: '30-second guide: Always-on / On-demand / Off / Global blacklist',
       guideCollapse: 'Hide guide',
@@ -208,6 +214,12 @@ window.__ModuleLoader__.load({
       pkgBlacklist: 'Blacklist package',
       pkgUnblacklist: 'Unblock package',
       runCodeTip: 'PTC entry (reserved)',
+      hostBoundBadge: 'Lazy load not supported',
+      hostBoundCuaLabelNative: 'Always available',
+      hostBoundCuaLabelPtc: 'tools.cua inside run_code',
+      hostBoundCuaNativeTip: 'Registered by the computer-use plugin into each Agent\'s own scope layer. On-demand lazy loading is not supported (nor Preset Off or Global Blacklist); use it directly as before.',
+      hostBoundCuaPtcTip: 'In PTC mode the only direct model entry is run_code; computer use runs inside run_code (tools.cua or bridge cua) and lives in the Agent\'s own layer, so on-demand lazy loading is not supported.',
+      ptcPresetNotice: 'PTC mode: the model\'s only direct function declaration is run_code. Other rows below are tools.* bindings callable inside run_code programs — setting On-demand / Off / Blacklist hides them from tools.* and tools:sdk (load on-demand tools inside run_code via await tools.load_tools({ names: [...] })). Host-injected own-layer tools such as cua cannot be folded.',
       emptyRows: 'No tools match the current filters.',
       footerNote: 'Note: once an "On-demand" tool is loaded via load_tools in a session, it stays available for the rest of that session (also restored on restart/resume from the session log). Priority: Global blacklist > Preset Off > On-demand > Always-on.',
       loadedToolsTip: 'Prompt guidance sections are hidden when tools are folded and restored when loaded.',
@@ -247,6 +259,8 @@ window.__ModuleLoader__.load({
     const EMPTY_LOCALE_SNAP = Object.freeze({ active: '' })
     const EMPTY_CONTROLLER_SNAP = Object.freeze({ value: null, revision: 0 })
     const OTHER_PKG = '__other_tools__'
+    const NON_RESTRICTABLE_NAMES = new Set(['run_code', 'cua', 'cua_run_code'])
+    const cleanRestrictableNames = (value) => normalizeStrings(value).filter((n) => !NON_RESTRICTABLE_NAMES.has(n))
     const CJK_RE = /[\u3400-\u9fff]/
     const hasCJK = (s) => CJK_RE.test(String(s || ''))
 
@@ -348,24 +362,26 @@ window.__ModuleLoader__.load({
      */
     function normalizePresetClient(raw, poolNames = []) {
       if (!raw || typeof raw !== 'object') return { ondemand: [], disabled: [] }
-      const disabled = new Set(normalizeStrings(raw.disabled))
-      const ondemand = new Set(normalizeStrings(raw.ondemand))
+      const disabled = new Set(cleanRestrictableNames(raw.disabled))
+      const ondemand = new Set(cleanRestrictableNames(raw.ondemand))
       if (Array.isArray(raw.groups)) {
         for (const g of raw.groups) {
           if (!g || typeof g !== 'object') continue
           const loading = g.loading === 'off' ? 'off' : (g.loading === 'always' ? 'always' : 'ondemand')
-          const members = new Set(normalizeStrings(g.tools))
+          const members = new Set(cleanRestrictableNames(g.tools))
           if (Array.isArray(g.patterns) && poolNames.length > 0) {
-            for (const n of poolNames) if (n !== 'run_code' && matchesAny(n, g.patterns)) members.add(n)
+            for (const n of poolNames) if (!NON_RESTRICTABLE_NAMES.has(n) && matchesAny(n, g.patterns)) members.add(n)
           }
           for (const m of members) {
+            if (NON_RESTRICTABLE_NAMES.has(m)) continue
             if (loading === 'off') { disabled.add(m); ondemand.delete(m) }
             else if (loading === 'ondemand') { if (!disabled.has(m)) ondemand.add(m) }
             else ondemand.delete(m)
           }
-          for (const m of normalizeStrings(g.disabled)) { disabled.add(m); ondemand.delete(m) }
+          for (const m of cleanRestrictableNames(g.disabled)) { disabled.add(m); ondemand.delete(m) }
         }
       }
+      for (const n of NON_RESTRICTABLE_NAMES) { disabled.delete(n); ondemand.delete(n) }
       for (const d of disabled) ondemand.delete(d)
       return { ondemand: [...ondemand].sort(), disabled: [...disabled].sort() }
     }
@@ -386,7 +402,7 @@ window.__ModuleLoader__.load({
 
     function stableServerSnapshot(value, poolByPreset = {}) {
       return JSON.stringify({
-        deny: normalizeStrings(value?.deny),
+        deny: cleanRestrictableNames(value?.deny),
         presets: cleanPresetsForSave(value?.presets || {}, poolByPreset),
       })
     }
@@ -465,7 +481,7 @@ window.__ModuleLoader__.load({
       }, [catalog])
 
       const serverKey = stableServerSnapshot(serverVal, poolByPreset)
-      const [draftDeny, setDraftDeny] = React.useState(() => normalizeStrings(serverVal.deny))
+      const [draftDeny, setDraftDeny] = React.useState(() => cleanRestrictableNames(serverVal.deny))
       const [draftPresets, setDraftPresets] = React.useState(() => {
         const raw = serverVal.presets && typeof serverVal.presets === 'object' ? JSON.parse(JSON.stringify(serverVal.presets)) : {}
         return raw
@@ -628,6 +644,7 @@ window.__ModuleLoader__.load({
       const presetsList = catalog?.presets || []
       const presetNames = catalog?.presetNames || {}
       const presetId = activePresetId || presetsList[0]?.id || ''
+      const isPtcRoot = catalog?.presetRootKinds?.[presetId] === 'ptc'
       const presetRawTools = presetId && catalog?.presetTools?.[presetId] ? catalog.presetTools[presetId] : []
       const poolNames = React.useMemo(() => presetRawTools.map((r) => r.name), [presetRawTools])
 
@@ -700,7 +717,7 @@ window.__ModuleLoader__.load({
         const q = query.trim().toLowerCase()
         return allRows.filter((r) => {
           if (statusTab !== 'all' && rowCats(r) !== statusTab) return false
-          if (pkgFilter !== 'all' && !r.packages.includes(pkgFilter)) return false
+          if (pkgFilter === OTHER_PKG ? r.packages.length > 0 : (pkgFilter !== 'all' && !r.packages.includes(pkgFilter))) return false
           if (q) {
             const zhNames = r.packages.map((p) => catalog?.packageMeta?.[p]?.title?.zh || '').join(' ')
             const hay = `${r.name} ${r.description || ''} ${r.packages.join(' ')} ${zhNames}`.toLowerCase()
@@ -711,7 +728,7 @@ window.__ModuleLoader__.load({
       }, [allRows, statusTab, pkgFilter, query, globalDenySet, disabledSet, ondemandSet, catalog])
 
       const setToolMode = (toolName, nextMode) => {
-        if (!toolName || toolName === 'run_code') return
+        if (!toolName || NON_RESTRICTABLE_NAMES.has(toolName)) return
         updatePresetDraft(presetId, (p) => {
           const od = new Set(p.ondemand)
           const dis = new Set(p.disabled)
@@ -724,7 +741,9 @@ window.__ModuleLoader__.load({
       }
 
       const onPkgBulk = (rows, mode) => {
-        const targets = [...new Set(rows.map((r) => r.name).filter((n) => n && n !== 'run_code'))]
+        const targets = mode === 'unblacklist'
+          ? [...new Set(rows.map((r) => r.name).filter(Boolean))]
+          : [...new Set(rows.map((r) => r.name).filter((n) => !NON_RESTRICTABLE_NAMES.has(n)))]
         if (mode === 'blacklist') {
           addToGlobalDenyNames(targets)
           return
@@ -758,7 +777,7 @@ window.__ModuleLoader__.load({
       const removeFromGlobalDeny = (toolName) => setDraftDeny(draftDeny.filter((n) => n !== toolName))
 
       function addToGlobalDenyNames(names) {
-        const clean = [...new Set((names || []).map((n) => String(n ?? '').trim()).filter((n) => n && n !== 'run_code'))]
+        const clean = [...new Set((names || []).map((n) => String(n ?? '').trim()).filter((n) => n && !NON_RESTRICTABLE_NAMES.has(n)))]
         const fresh = clean.filter((n) => !globalDenySet.has(n))
         if (fresh.length === 0) {
           setNotice({ kind: 'ok', text: clean.length === 0 ? t('blacklistEmpty') : t('blacklistAlready') })
@@ -845,16 +864,23 @@ window.__ModuleLoader__.load({
 
       const renderToolRow = (row) => {
         const isRunCode = row.name === 'run_code'
+        const isHostBound = isRunCode || NON_RESTRICTABLE_NAMES.has(row.name) || row.nonRestrictable === true
         const cat = rowCats(row)
         const isGlobal = cat === 'global'
         const modeValue = cat === 'disabled' ? 'disabled' : (cat === 'ondemand' ? 'ondemand' : 'always')
         const descText = displayToolDesc(row.description)
+        const hostBoundTip = isPtcRoot ? t('hostBoundCuaPtcTip') : t('hostBoundCuaNativeTip')
+        const hostBoundLabel = isRunCode ? t('runCodeTip') : (isPtcRoot ? t('hostBoundCuaLabelPtc') : t('hostBoundCuaLabelNative'))
         return h('div', { key: row.name, style: styles.toolRow },
           h('div', { style: styles.toolMeta },
             h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
               h('span', { style: styles.toolName }, row.name),
-              isRunCode ? h('span', { style: styles.badge }, t('runCodeTip')) : renderStatusBadge(row),
-              !isRunCode && cat === 'ondemand' && liveUnlockedSet.has(row.name)
+              isRunCode
+                ? h('span', { style: styles.badge }, t('runCodeTip'))
+                : isHostBound
+                  ? h('span', { style: styles.badge, title: hostBoundTip, 'data-testid': `host-bound-badge-${row.name}` }, t('hostBoundBadge'))
+                  : renderStatusBadge(row),
+              !isHostBound && cat === 'ondemand' && liveUnlockedSet.has(row.name)
                 ? h('span', { style: { ...styles.badge, color: 'var(--dsw-alias-brand-primary)' } }, t('unlockedLiveTag')) : null,
             ),
             descText ? h('div', { style: styles.toolDesc, title: row.description }, descText.length > 240 ? descText.slice(0, 240) + '…' : descText) : null,
@@ -873,8 +899,8 @@ window.__ModuleLoader__.load({
             ) : null,
           ),
           h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0, flexWrap: 'wrap' } },
-            isRunCode
-              ? h('span', { style: { fontSize: 11.5, color: 'var(--dsw-alias-label-secondary)' } }, t('runCodeTip'))
+            isHostBound
+              ? h('span', { title: isRunCode ? undefined : hostBoundTip, 'data-testid': `host-bound-hint-${row.name}`, style: { fontSize: 11.5, color: 'var(--dsw-alias-label-secondary)' } }, hostBoundLabel)
               : isGlobal
                 ? h('button', { type: 'button', 'data-testid': `unblock-btn-${row.name}`, style: { ...styles.btn, border: '1px solid var(--dsw-alias-brand-primary)' }, onClick: () => removeFromGlobalDeny(row.name) }, t('unblockGlobal'))
                 : h('div', { style: { display: 'flex', alignItems: 'center', gap: 6 } },
@@ -1078,6 +1104,16 @@ window.__ModuleLoader__.load({
             ),
           ),
 
+          isPtcRoot ? h('div', {
+            'data-testid': 'ptc-preset-notice',
+            style: {
+              marginBottom: 10, padding: '8px 11px', borderRadius: 8,
+              border: '1px solid var(--dsw-alias-border-l2)',
+              background: 'var(--dsw-alias-bg-module, transparent)',
+              fontSize: 12, lineHeight: 1.65, color: 'var(--dsw-alias-label-secondary)',
+            },
+          }, t('ptcPresetNotice')) : null,
+
           h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'nowrap' } },
             h('div', { style: { position: 'relative', flex: '0 1 230px', minWidth: 120 } },
               h('input', {
@@ -1098,6 +1134,7 @@ window.__ModuleLoader__.load({
               },
                 h('option', { value: 'all' }, t('allPackages')),
                 allPackages.map((p) => h('option', { key: p, value: p }, isZh ? (getPkgZhTitle(p) || p) : p)),
+                h('option', { value: OTHER_PKG, 'data-testid': 'pkg-filter-other' }, t('otherToolsPkg')),
               ),
               pkgFilter !== 'all' ? h('button', { type: 'button', 'data-testid': 'clear-pkg-filter', title: t('clearPkgFilter'), style: inlineClearStyle(18), onClick: () => setPkgFilter('all') }, '×') : null,
             ),
