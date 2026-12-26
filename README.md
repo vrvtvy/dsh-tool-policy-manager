@@ -54,7 +54,7 @@ dsh plugin add dsh-tool-policy-manager
 刚发布 24 小时内的版本可能被 pnpm 的最小发布时间策略跳过，此时请显式指定版本号：
 
 ```sh
-dsh plugin add dsh-tool-policy-manager@0.1.0
+dsh plugin add dsh-tool-policy-manager@0.1.11
 ```
 
 ### 从 GitHub Release 安装

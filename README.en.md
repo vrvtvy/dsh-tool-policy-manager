@@ -52,7 +52,7 @@ dsh plugin add dsh-tool-policy-manager
 pnpm may ignore releases younger than 24 hours; pin the version when trying a brand-new release immediately:
 
 ```sh
-dsh plugin add dsh-tool-policy-manager@0.1.0
+dsh plugin add dsh-tool-policy-manager@0.1.11
 ```
 
 From GitHub Release: download `dsh-tool-policy-manager-<version>.tgz` from the release assets and install it via `dsh plugin add <path-to-tgz>`.
