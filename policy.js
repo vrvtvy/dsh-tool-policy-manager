@@ -19,6 +19,36 @@ export function isRestrictableTool(name) {
   return Boolean(name) && !NON_RESTRICTABLE_TOOL_NAMES.has(name)
 }
 
+/**
+ * Native root `allow` whitelist support for on-demand lazy loading.
+ * - No rootAllow (native root without allow / PTC root bindings): load_tools is reachable -> supported.
+ * - rootAllow present (e.g. chat `allow: [web_search, web_fetch]`): model only receives root entries in
+ *   `allow`, so load_tools is callable by the model ONLY if `load_tools` itself is in `allow`.
+ */
+export function isOnDemandSupportedByRoot(rootAllow = null, loaderName = TOOL_LOADER_NAME) {
+  if (!Array.isArray(rootAllow)) return true
+  return rootAllow.includes(loaderName)
+}
+
+/**
+ * Apply a preset's native root `allow` whitelist to normalized per-preset policy ({ ondemand, disabled }).
+ * - ondemand/disabled entries outside rootAllow can never be exposed by the preset root -> dropped.
+ * - Safety protection: when rootAllow excludes load_tools, on-demand folding is disabled entirely
+ *   (returns ondemand: []) so tools are never folded behind an unreachable loader.
+ */
+export function filterPolicyByRootAllow(policy, rootAllow = null, loaderName = TOOL_LOADER_NAME) {
+  const rawOndemand = Array.isArray(policy?.ondemand) ? policy.ondemand.filter(isRestrictableTool) : []
+  const rawDisabled = Array.isArray(policy?.disabled) ? policy.disabled.filter(isRestrictableTool) : []
+  if (!Array.isArray(rootAllow)) {
+    return { ondemand: [...new Set(rawOndemand)], disabled: [...new Set(rawDisabled)] }
+  }
+  const allowed = new Set(rootAllow)
+  return {
+    ondemand: isOnDemandSupportedByRoot(rootAllow, loaderName) ? rawOndemand.filter((n) => allowed.has(n)) : [],
+    disabled: rawDisabled.filter((n) => allowed.has(n)),
+  }
+}
+
 /** Static catalog definitions for dsh-cua (its runtime passes plain objects, not defineTool literals). */
 export function buildCuaToolDefinitions() {
   return [
@@ -59,6 +89,19 @@ export function resolveCuaPresetToolName(presetId, agentPresetTarget = 'ptc') {
   if (agentPresetTarget === false) return CUA_RAW_TOOL_NAME
   if (typeof agentPresetTarget === 'string' && agentPresetTarget && presetId === agentPresetTarget) return CUA_RAW_TOOL_NAME
   return CUA_PROGRAM_TOOL_NAME
+}
+
+/**
+ * Which CUA tool (if any) a preset actually exposes for catalog listing and pool bookkeeping.
+ * Respects a native root `allow` whitelist (e.g. chat preset `allow: [web_search, web_fetch]`):
+ * dsh-cua still registers cua_run_code on the Agent own layer for every preset, but the native
+ * root filters it out so the model never sees it and it must not appear in the preset list.
+ */
+export function resolvePresetCuaToolName(presetId, { agentPresetTarget = 'ptc', rootAllow = null, enabled = true } = {}) {
+  if (!enabled) return null
+  const name = resolveCuaPresetToolName(presetId, agentPresetTarget)
+  if (Array.isArray(rootAllow) && !rootAllow.includes(name)) return null
+  return name
 }
 
 /**

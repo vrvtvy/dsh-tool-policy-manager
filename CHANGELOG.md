@@ -2,6 +2,21 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.1.7] - 2026-12-26
+
+### 改进 / Improvements
+
+- 将预设原生 root `allow` 白名单约束通用化（目录新增 `presetRootAllows` 字段，前后端与运行时共用同一规则）：
+  - 有白名单的预设，设置页列表只显示白名单允许的工具，不再混入 `staticOnly`（「工具未启用」候选池），修复 `knownExtra` 用跨预设并集把白名单外工具误标为 `inRuntime: true` 的问题（全局黑名单项仍可在「全局黑名单」页查看并解除）。
+  - 运行时 `ondemand`/`disabled` 与 `rootAllow` 求交集后才进入 `computePolicyState` 和 `restrict`；`load_tools` 对不在 `rootAllow` 中的请求明确返回「不在本预设的 root 白名单中」，不再报假「已加载」。
+  - **防藏死保护**：当预设 `rootAllow` 不包含 `load_tools`（如 `chat` 预设 `allow: [web_search, web_fetch]`）时，模型本就无法调用按需加载入口——该预设自动忽略「按需」设置（不折叠任何按需工具、不注册多余的 `load_tools`），并在预设顶部显示明确说明、禁用下拉框中的「按需」选项。
+
+## [0.1.6] - 2026-12-26
+
+### 修复 / Fixes
+
+- 修复补全 CUA 目录条目时未检查预设原生 root `allow` 白名单的问题：对 `chat` 等显式声明 `tool-registry-native` 白名单（如 `allow: [web_search, web_fetch]`）的预设，`cua_run_code` / `cua` 虽被电脑操作插件注册到会话作用域，但已被 root 白名单过滤、模型实际不可见，现在目录与运行时预设池都会遵循该白名单，不再把不可用的 CUA 工具显示为常驻。
+
 ## [0.1.5] - 2026-12-26
 
 ### 改进 / Improvements

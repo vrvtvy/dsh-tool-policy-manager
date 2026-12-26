@@ -9,12 +9,13 @@ import {
   buildCuaToolDefinitions,
   computePolicyState,
   estimateToolTokens,
+  filterPolicyByRootAllow,
   foldExposureFromEvents,
   isRestrictableTool,
   normalizePresetPolicy,
   readSessionEvents,
   reconcileLoadTools,
-  resolveCuaPresetToolName,
+  resolvePresetCuaToolName,
   summarizeToolDescription,
   uniqueStrings,
 } from './policy.js'
@@ -577,6 +578,7 @@ export async function collectToolCatalog(ctx, options = {}) {
   const presetDiagnostics = {}
   const presetEnabledPackages = {}
   const presetRootKinds = {}
+  const presetRootAllows = {}
   const activeLoaderPackages = readActiveLoaderPackages(ctx)
   const cuaEnabled = activeLoaderPackages.includes(CUA_PACKAGE_NAME)
   const cuaAgentPreset = readCuaAgentPresetTarget(ctx)
@@ -610,6 +612,7 @@ export async function collectToolCatalog(ctx, options = {}) {
           .map((d) => toCatalogItem(d, sourceMap))
         presetTools[preset.id] = fallbackDefs
         presetRootKinds[preset.id] = detectPresetRootKind(toolsService, undefined)
+        presetRootAllows[preset.id] = null
         presetDiagnostics[preset.id] = { via: 'unscoped-no-acquire', count: fallbackDefs.length }
         continue
       }
@@ -620,6 +623,7 @@ export async function collectToolCatalog(ctx, options = {}) {
         presetEnabledPackages[preset.id] = [...pkgs].sort()
       }
       const rootAllow = presetMeta.rootAllow
+      presetRootAllows[preset.id] = rootAllow
       let lease
       try {
         lease = await presetsService.acquireScope(preset.id)
@@ -647,8 +651,13 @@ export async function collectToolCatalog(ctx, options = {}) {
         }
         // CUA entries live on each live Agent's own layer (invisible on PTC root getAll). Add the
         // mode-appropriate entry deterministically so listing never flickers with live sessions.
-        if (cuaEnabled) {
-          const cuaToolName = resolveCuaPresetToolName(preset.id, cuaAgentPreset)
+        // Never bypass a native root `allow` whitelist (e.g. chat preset allow: [web_search, web_fetch]).
+        {
+          const cuaToolName = resolvePresetCuaToolName(preset.id, {
+            agentPresetTarget: cuaAgentPreset,
+            rootAllow,
+            enabled: cuaEnabled,
+          })
           const cuaDef = cuaDefsByName.get(cuaToolName)
           if (cuaDef && !map.has(cuaToolName)) map.set(cuaToolName, toCatalogItem(cuaDef, sourceMap))
         }
@@ -694,6 +703,7 @@ export async function collectToolCatalog(ctx, options = {}) {
       presetTools,
       presetDiagnostics,
       presetRootKinds,
+      presetRootAllows,
       cuaAgentPreset,
       allTools,
       staticOnly,
@@ -710,7 +720,7 @@ export async function collectToolCatalog(ctx, options = {}) {
   }
 
   return {
-    ok: true, presets, presetNames, presetTools, presetRootKinds, cuaAgentPreset, allTools: [], staticOnly: [], packageMeta: options.packageMeta || readPackageMeta(sourceMap.pkgDirs), activeLoaderPackages, presetEnabledPackages,
+    ok: true, presets, presetNames, presetTools, presetRootKinds, presetRootAllows, cuaAgentPreset, allTools: [], staticOnly: [], packageMeta: options.packageMeta || readPackageMeta(sourceMap.pkgDirs), activeLoaderPackages, presetEnabledPackages,
     agentCount: 0, presetCount: presets.length, scannedScopePresets: 0,
     scannedPackages: sourceMap.scannedPackages, sectionOwnerCount: sourceMap.sectionTools.size, fetchedAt: Date.now(),
   }
@@ -809,6 +819,7 @@ export function createPolicyEngine(ctx, options = {}) {
   const states = new Map() // agent -> AgentState
   const poolNamesByPreset = new Map() // presetId -> Set(toolName)
   const poolDefsByPreset = new Map() // presetId -> Map(toolName, def)
+  const presetRootAllowByPreset = new Map() // presetId -> string[] | null
   const runtimeNameSet = new Set()
   for (const def of safeGetAll(toolsService, undefined, false)) if (def?.name) runtimeNameSet.add(def.name)
 
@@ -851,11 +862,16 @@ export function createPolicyEngine(ctx, options = {}) {
       if (lease) {
         try {
           const presetMeta = await readPresetMeta(presetsService, presetId)
+          presetRootAllowByPreset.set(presetId, presetMeta.rootAllow ?? null)
           const defs = collectPresetCandidatePool(toolsService, lease.key, presetMeta.rootAllow, presetMeta.declaredPackages, sourceMap)
           const defMap = new Map()
           for (const d of defs) if (d?.name) defMap.set(d.name, d)
-          if (readActiveLoaderPackages(ctx).includes(CUA_PACKAGE_NAME)) {
-            const cuaToolName = resolveCuaPresetToolName(presetId, readCuaAgentPresetTarget(ctx))
+          {
+            const cuaToolName = resolvePresetCuaToolName(presetId, {
+              agentPresetTarget: readCuaAgentPresetTarget(ctx),
+              rootAllow: presetMeta.rootAllow,
+              enabled: readActiveLoaderPackages(ctx).includes(CUA_PACKAGE_NAME),
+            })
             const cuaDef = buildCuaToolDefinitions().find((d) => d.name === cuaToolName)
             if (cuaDef && !defMap.has(cuaToolName)) defMap.set(cuaToolName, cuaDef)
           }
@@ -1023,7 +1039,13 @@ export function createPolicyEngine(ctx, options = {}) {
     st.presetResolved = true
     const rawPolicy = st.presetId ? cfg.presets[st.presetId] : undefined
     const presetPoolArr = [...(poolNamesByPreset.get(st.presetId) ?? [])]
-    const policyNorm = normalizePresetPolicy(rawPolicy, presetPoolArr)
+    if (st.presetId && !presetRootAllowByPreset.has(st.presetId) && !st.rootAllowFetching) {
+      st.rootAllowFetching = true
+      void Promise.resolve(refreshPoolForPreset(st.presetId)).finally(() => { st.rootAllowFetching = false })
+    }
+    const rootAllow = presetRootAllowByPreset.get(st.presetId) ?? null
+    st.policyRootAllow = rootAllow
+    const policyNorm = filterPolicyByRootAllow(normalizePresetPolicy(rawPolicy, presetPoolArr), rootAllow)
 
     const events = readSessionEvents(st.agent.session)
     const foldSig = `${events.length}:${events[events.length - 1]?.seq ?? 0}:${JSON.stringify(policyNorm)}`
@@ -1146,10 +1168,13 @@ export function createPolicyEngine(ctx, options = {}) {
               const alreadyAlways = []
               const deniedList = []
               const hostBoundList = []
+              const whitelistBlockedList = []
               const notFound = []
+              const rootAllow = st.policyRootAllow ?? null
 
               for (const n of requested) {
                 if (!isRestrictableTool(n)) { hostBoundList.push(n); continue }
+                if (Array.isArray(rootAllow) && !rootAllow.includes(n)) { whitelistBlockedList.push(n); continue }
                 if (curCs.globalSet.has(n) || curCs.presetDisabled.has(n)) { deniedList.push(n); continue }
                 if (ondemandSet.has(n)) {
                   if (wasUnlocked.has(n)) alreadyLoaded.push(n)
@@ -1186,6 +1211,7 @@ export function createPolicyEngine(ctx, options = {}) {
                 : `\n以下是常驻工具，已在你的工具列表中，无需加载、请直接按原名调用：${alreadyAlways.join(', ')}`)
               if (deniedList.length > 0) out.push(`\n已被策略关闭或全局黑名单封禁、无法加载：${deniedList.join(', ')}`)
               if (hostBoundList.length > 0) out.push(`\n以下工具由宿主直接挂载（PTC 入口 run_code 或电脑操作工具），不支持按需懒加载，按原有方式直接使用即可：${hostBoundList.join(', ')}`)
+              if (whitelistBlockedList.length > 0) out.push(`\n以下工具不在本预设的 root 白名单中，本预设无法通过策略开放（需调整预设 tool-registry-native 的 allow 配置）：${whitelistBlockedList.join(', ')}`)
               if (notFound.length > 0) {
                 const sample = curCs.ondemandList.slice(0, 20).join(', ')
                 out.push(`\n未找到名为按需工具：${notFound.join(', ')}。names 必须填写【按需工具目录】中的精确工具名。可选示例：${sample}`)

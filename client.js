@@ -9,7 +9,7 @@ window.__ModuleLoader__.load({
     const ZH = {
       nav: '工具策略',
       title: '工具策略管理',
-      versionTag: '0.1.5',
+      versionTag: '0.1.7',
       subtitle: '按预设分别管理工具：常驻（直接给模型完整参数）、按需（平时只给一句话目录，模型用 load_tools 按需加载）、关闭（本预设禁用）、全局黑名单（所有预设硬封死）。所有修改先进入草稿，点「保存并应用」后立即生效并长期保存。',
       guideTitle: '30 秒看懂：常驻 / 按需 / 关闭 / 全局黑名单',
       guideCollapse: '收起说明',
@@ -95,6 +95,9 @@ window.__ModuleLoader__.load({
       hostBoundCuaNativeTip: '由电脑操作插件直接挂到每个会话自身的工具作用域（Agent 本层），不支持按需懒加载（也不支持本预设关闭或全局拉黑），请直接按原有方式使用。',
       hostBoundCuaPtcTip: 'PTC 模式下模型直接函数入口只有 run_code，电脑操作在 run_code 程序内使用（tools.cua 或 bridge 连接的 cua）；它挂在会话本层，不支持按需懒加载（也不支持关闭或拉黑）。',
       ptcPresetNotice: 'PTC 模式说明：模型直接拿到的函数声明只有 run_code。下方其余工具是 run_code 程序内可调用的 tools.* 绑定——对它们设置「按需/关闭/拉黑」会从 tools.* 和 tools:sdk 提示词签名中隐藏（按需工具在 run_code 里用 await tools.load_tools({ names: [...] }) 加载）。cua 等宿主本层注入的工具不支持按需懒加载。',
+      rootAllowBanner: '当前预设启用了原生工具白名单（allow 共 {n} 项）：列表仅显示白名单允许的工具，白名单外的工具在本预设无法通过策略开放（「工具未启用」候选池不混入白名单外工具）。',
+      rootAllowNoLoaderBanner: '当前预设的 root 白名单（allow）未包含 load_tools，模型在本预设无法直接调用按需加载入口。为防止按需工具被折叠后无法加载，本预设已自动忽略「按需」设置（不折叠任何按需工具），并禁用「按需」选项。如需开启按需懒加载，请在预设的 tool-registry-native 配置 allow 中加入 load_tools。',
+      ondemandDisabledByRootTip: '当前预设的 root 白名单未包含 load_tools，不支持按需懒加载',
       emptyRows: '当前筛选条件下没有工具。',
       footerNote: '说明：「按需」工具一旦在某会话中被模型通过 load_tools 加载，就在该会话剩余时间内保持可用（重启/恢复会话也会根据会话记录自动恢复）。修改只影响对应预设的会话；所有配置优先级为：全局黑名单 > 本预设关闭 > 按需 > 常驻。',
       loadedToolsTip: '提示词说明段落也会随工具收起而自动隐藏、随加载恢复。',
@@ -134,7 +137,7 @@ window.__ModuleLoader__.load({
     const EN = {
       nav: 'Tool Policy',
       title: 'Tool Policy',
-      versionTag: '0.1.5',
+      versionTag: '0.1.7',
       subtitle: 'Manage tools per preset: Always-on (full schemas sent every turn), On-demand (only a one-line catalog until the model loads them via load_tools), Off (disabled in this preset), and Global blacklist (hard-blocked in every preset). Edits are kept as a draft until you click Save & Apply.',
       guideTitle: '30-second guide: Always-on / On-demand / Off / Global blacklist',
       guideCollapse: 'Hide guide',
@@ -220,6 +223,9 @@ window.__ModuleLoader__.load({
       hostBoundCuaNativeTip: 'Registered by the computer-use plugin into each Agent\'s own scope layer. On-demand lazy loading is not supported (nor Preset Off or Global Blacklist); use it directly as before.',
       hostBoundCuaPtcTip: 'In PTC mode the only direct model entry is run_code; computer use runs inside run_code (tools.cua or bridge cua) and lives in the Agent\'s own layer, so on-demand lazy loading is not supported.',
       ptcPresetNotice: 'PTC mode: the model\'s only direct function declaration is run_code. Other rows below are tools.* bindings callable inside run_code programs — setting On-demand / Off / Blacklist hides them from tools.* and tools:sdk (load on-demand tools inside run_code via await tools.load_tools({ names: [...] })). Host-injected own-layer tools such as cua cannot be folded.',
+      rootAllowBanner: 'This preset has a native root allow whitelist ({n} entries): only whitelisted tools are listed and tools outside the whitelist cannot be enabled by policy here.',
+      rootAllowNoLoaderBanner: 'This preset\'s root allow list does not include load_tools, so the model cannot call the lazy loader here. To prevent tools from being hidden behind an unreachable loader, On-demand settings are ignored for this preset (no on-demand tools are hidden) and the On-demand option is disabled. Add load_tools to tool-registry-native allow to enable lazy loading.',
+      ondemandDisabledByRootTip: 'On-demand lazy loading is disabled because load_tools is not in this preset\'s root allow list',
       emptyRows: 'No tools match the current filters.',
       footerNote: 'Note: once an "On-demand" tool is loaded via load_tools in a session, it stays available for the rest of that session (also restored on restart/resume from the session log). Priority: Global blacklist > Preset Off > On-demand > Always-on.',
       loadedToolsTip: 'Prompt guidance sections are hidden when tools are folded and restored when loaded.',
@@ -645,6 +651,10 @@ window.__ModuleLoader__.load({
       const presetNames = catalog?.presetNames || {}
       const presetId = activePresetId || presetsList[0]?.id || ''
       const isPtcRoot = catalog?.presetRootKinds?.[presetId] === 'ptc'
+      const rawRootAllow = catalog?.presetRootAllows?.[presetId]
+      const rootAllow = Array.isArray(rawRootAllow) ? rawRootAllow : null
+      const hasRootAllow = rootAllow !== null
+      const onDemandSupported = !hasRootAllow || rootAllow.includes('load_tools')
       const presetRawTools = presetId && catalog?.presetTools?.[presetId] ? catalog.presetTools[presetId] : []
       const poolNames = React.useMemo(() => presetRawTools.map((r) => r.name), [presetRawTools])
 
@@ -657,15 +667,25 @@ window.__ModuleLoader__.load({
         : (presetId || '—')
 
       const globalDenySet = React.useMemo(() => new Set(normalizeStrings(draftDeny)), [draftDeny])
-      const disabledSet = React.useMemo(() => new Set(policy.disabled), [policy.disabled])
-      const ondemandSet = React.useMemo(() => new Set(policy.ondemand), [policy.ondemand])
+      const effectivePolicy = React.useMemo(() => {
+        if (!hasRootAllow) return policy
+        const allowed = new Set(rawRootAllow)
+        return {
+          ondemand: onDemandSupported ? policy.ondemand.filter((n) => allowed.has(n)) : [],
+          disabled: policy.disabled.filter((n) => allowed.has(n)),
+        }
+      }, [policy, hasRootAllow, onDemandSupported, rawRootAllow])
+      const disabledSet = React.useMemo(() => new Set(effectivePolicy.disabled), [effectivePolicy.disabled])
+      const ondemandSet = React.useMemo(() => new Set(effectivePolicy.ondemand), [effectivePolicy.ondemand])
       const liveUnlockedSet = useMemoLiveUnlocked(catalog, presetId)
 
       // FIXED candidate pool — never narrowed by statusTab/query/pkgFilter.
       const allRows = React.useMemo(() => {
         const byName = new Map()
+        const presetNameSet = new Set()
         for (const r of presetRawTools) if (r?.name) byName.set(r.name, { ...r, inRuntime: true })
-        if (Array.isArray(catalog?.staticOnly)) {
+        for (const r of presetRawTools) if (r?.name) presetNameSet.add(r.name)
+        if (!hasRootAllow && Array.isArray(catalog?.staticOnly)) {
           for (const s of catalog.staticOnly) {
             if (!s?.name) continue
             if (!byName.has(s.name)) byName.set(s.name, { ...s, inRuntime: false })
@@ -681,12 +701,12 @@ window.__ModuleLoader__.load({
               description: f?.description || '',
               tokens: f?.tokens || 50,
               packages: f?.packages || [],
-              inRuntime: Boolean(f),
+              inRuntime: presetNameSet.has(n),
             })
           }
         }
         return [...byName.values()].map((r) => ({ ...r, packages: Array.isArray(r.packages) ? r.packages : [] }))
-      }, [presetRawTools, catalog, globalDenySet, disabledSet, ondemandSet])
+      }, [presetRawTools, catalog, globalDenySet, disabledSet, ondemandSet, hasRootAllow])
 
       const allPackages = React.useMemo(() => {
         const s = new Set()
@@ -909,10 +929,11 @@ window.__ModuleLoader__.load({
                     'data-tool': row.name,
                     style: styles.select,
                     value: modeValue,
+                    title: !onDemandSupported ? t('ondemandDisabledByRootTip') : undefined,
                     onChange: (e) => setToolMode(row.name, e.target.value),
                   },
                     h('option', { value: 'always' }, t('modeLabelPrefix') + t('modeAlways')),
-                    h('option', { value: 'ondemand' }, t('modeLabelPrefix') + t('modeOndemand')),
+                    h('option', { value: 'ondemand', disabled: !onDemandSupported }, t('modeLabelPrefix') + t('modeOndemand')),
                     h('option', { value: 'disabled' }, t('modeLabelPrefix') + t('modeOff')),
                   ),
                   h('button', {
@@ -1113,6 +1134,16 @@ window.__ModuleLoader__.load({
               fontSize: 12, lineHeight: 1.65, color: 'var(--dsw-alias-label-secondary)',
             },
           }, t('ptcPresetNotice')) : null,
+
+          hasRootAllow ? h('div', {
+            'data-testid': 'root-allow-notice',
+            style: {
+              marginBottom: 10, padding: '8px 11px', borderRadius: 8,
+              border: onDemandSupported ? '1px solid var(--dsw-alias-border-l2)' : '1px solid var(--dsw-alias-state-warn-primary, var(--dsw-alias-border-l2))',
+              background: 'var(--dsw-alias-bg-module, transparent)',
+              fontSize: 12, lineHeight: 1.65, color: 'var(--dsw-alias-label-secondary)',
+            },
+          }, t(onDemandSupported ? 'rootAllowBanner' : 'rootAllowNoLoaderBanner', { n: rootAllow.length })) : null,
 
           h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'nowrap' } },
             h('div', { style: { position: 'relative', flex: '0 1 230px', minWidth: 120 } },

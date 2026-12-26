@@ -8,6 +8,7 @@ import {
   isRestrictableTool,
   normalizePresetPolicy,
   resolveCuaPresetToolName,
+  resolvePresetCuaToolName,
 } from '../policy.js'
 
 test('run_code and Agent-own-layer CUA tools are marked non-restrictable', () => {
@@ -47,6 +48,15 @@ test('resolveCuaPresetToolName maps raw cua to the configured CUA preset and pro
   assert.equal(resolveCuaPresetToolName('cordis', 'ptc'), 'cua_run_code')
   assert.equal(resolveCuaPresetToolName('custom-cua', 'custom-cua'), 'cua')
   assert.equal(resolveCuaPresetToolName('anything', false), 'cua')
+})
+
+test('resolvePresetCuaToolName respects native root allow whitelist (chat preset)', () => {
+  const chatOpts = { agentPresetTarget: 'ptc', rootAllow: ['web_search', 'web_fetch'], enabled: true }
+  assert.equal(resolvePresetCuaToolName('chat', chatOpts), null)
+  assert.equal(resolvePresetCuaToolName('standard', { agentPresetTarget: 'ptc', rootAllow: ['web_search', 'cua_run_code'], enabled: true }), 'cua_run_code')
+  assert.equal(resolvePresetCuaToolName('chat', { agentPresetTarget: 'ptc', rootAllow: [], enabled: true }), null)
+  assert.equal(resolvePresetCuaToolName('ptc', { agentPresetTarget: 'ptc', rootAllow: null, enabled: true }), 'cua')
+  assert.equal(resolvePresetCuaToolName('standard', { agentPresetTarget: 'ptc', rootAllow: null, enabled: false }), null)
 })
 
 test('buildCuaToolDefinitions provides attributed names with descriptions and token estimates', () => {
