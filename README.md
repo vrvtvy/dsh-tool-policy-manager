@@ -1,6 +1,8 @@
 # 工具策略管理（dsh-tool-policy-manager）
 
-面向 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）的按预设工具策略插件。它帮你把「每个预设给模型开放哪些工具、怎么开放」管清楚，减少不常用工具占用上下文（token）。
+[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）创建会话时按需注入工具，能省点token，每个工具有四个状态：常驻、按需懒加载、关闭、黑名单。
+按预设配置。
+黑名单功能针对某些流氓插件注入的工具（插件本身挺好用但是会注入一些无关工具且没法通过插件设置页关闭的）可拉入全局工具黑名单列表，让它在所有预设中都永世不得注入。
 
 - 包名：`dsh-tool-policy-manager`
 - 英文说明：[README.en.md](README.en.md)

@@ -1,6 +1,8 @@
 # Tool Policy Manager (`dsh-tool-policy-manager`)
 
-Per-preset tool policy plugin for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH). Control which tools each preset exposes to the model and how they are delivered, reducing context (token) spent on infrequently used tools.
+[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH) injects tools on demand when creating a session to save tokens, and each tool has four states: Always-on, On-demand (lazy-loaded), Off, and Blacklist.
+Configured per preset.
+The blacklist is for tools injected by unruly plugins (plugins that are useful in themselves, but inject unrelated tools that cannot be turned off in the plugin's own settings page) — you can pull them into the global tool blacklist so they are never injected in any preset again.
 
 - npm package: `dsh-tool-policy-manager`
 - 中文说明：[README.md](README.md)
