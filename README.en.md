@@ -54,7 +54,7 @@ dsh plugin add dsh-tool-policy-manager
 pnpm may ignore releases younger than 24 hours; pin the version when trying a brand-new release immediately:
 
 ```sh
-dsh plugin add dsh-tool-policy-manager@0.1.11
+dsh plugin add dsh-tool-policy-manager@0.1.12
 ```
 
 From GitHub Release: download `dsh-tool-policy-manager-<version>.tgz` from the release assets and install it via `dsh plugin add <path-to-tgz>`.
@@ -62,7 +62,7 @@ From GitHub Release: download `dsh-tool-policy-manager-<version>.tgz` from the r
 ## Usage
 
 1. Open **Settings → Tool Policy** (or **Plugins → package details → Config**).
-2. Pick a preset tab and manage tools via row dropdowns (**Always-on / On-demand / Off**), **Blacklist** buttons, or package-level bulk buttons. Click stat cards to filter and scroll straight to the list.
+2. Pick a preset tab and manage tools via row dropdowns (**Always-on / On-demand / Off**), **Blacklist** buttons, or package-level bulk buttons. Click stat cards to filter and scroll straight to the list. The collapsible usage guide remembers whether you collapsed it, even across DSH restarts.
 3. Click **Save & Apply** in the sticky bar. Changes apply immediately to current and future sessions and persist to the profile (`cordis.patch.yml`) without restarting DSH.
 4. The **Saved / Unsaved changes** badge reflects local draft vs local saved config only — nothing is synced remotely.
 
