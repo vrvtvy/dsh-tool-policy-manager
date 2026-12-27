@@ -1,8 +1,8 @@
 # 工具策略管理（dsh-tool-policy-manager）
 
-[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）创建会话时按需注入工具，能省点token，每个工具有四个状态：常驻、按需懒加载、关闭、黑名单。
-按预设配置。
-黑名单功能针对某些流氓插件注入的工具（插件本身挺好用但是会注入一些无关工具且没法通过插件设置页关闭的）可拉入全局工具黑名单列表，让它在所有预设中都永世不得注入。
+让 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）按需给模型注入工具，能省点 token，每个工具有四个状态：常驻、按需懒加载、关闭、黑名单，按预设配置。
+
+对于某些流氓插件注入的工具（插件本身挺好用，但会注入一些无关工具，还没法通过插件设置页关闭的），可以直接拉进全局黑名单，让它在所有预设中都永世不得注入。
 
 - 包名：`dsh-tool-policy-manager`
 - 英文说明：[README.en.md](README.en.md)
