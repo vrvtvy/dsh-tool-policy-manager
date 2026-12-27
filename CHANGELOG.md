@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.1.12] - 2026-12-27
+
+### 新增 / Features
+
+- 记住「使用说明」卡片的展开/收起状态：点击「收起说明」或「展开使用说明」后，下次进入「工具策略」设置页保持收起/展开状态。
+  - 状态写入 Host 本地文件 `~/.dsh/tool-policy-ui-prefs.json`（新增 `/api/tool-policy/ui-prefs` 读写接口，原子写入，与工具策略配置隔离），不受 DSH 重启后 GUI 端口变化导致的 `localStorage` 失效影响。
+  - 前端先用 `localStorage` 同步初始化避免打开瞬间闪烁，再向 Host 拉取权威状态；Host 不可达时自动回退到 `localStorage`。
+
 ## [0.1.11] - 2026-12-26
 
 ### 修复 / Fixes

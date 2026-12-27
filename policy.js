@@ -476,3 +476,12 @@ export function summarizeToolDescription(rawText, maxLen = 110, minLen = 28) {
   }
   return combined
 }
+
+/**
+ * Normalize UI-only preferences (e.g. whether the usage guide card is collapsed).
+ * Never throws on missing/corrupted JSON; defaults guideCollapsed to false.
+ */
+export function normalizeUiPrefs(raw) {
+  const obj = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}
+  return { guideCollapsed: obj.guideCollapsed === true }
+}

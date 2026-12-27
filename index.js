@@ -1,6 +1,6 @@
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import {
@@ -15,6 +15,7 @@ import {
   foldExposureFromEvents,
   isRestrictableTool,
   normalizePresetPolicy,
+  normalizeUiPrefs,
   readSessionEvents,
   reconcileLoadTools,
   resolvePresetCuaToolName,
@@ -1403,6 +1404,21 @@ export function apply(ctx, config) {
 
   ctx.effect(() => () => engine.disposeAll(), 'tool-policy engine lifetime')
 
+  const uiPrefsPath = () => join(homedir(), '.dsh', 'tool-policy-ui-prefs.json')
+  const readUiPrefs = () => {
+    try {
+      if (!existsSync(uiPrefsPath())) return normalizeUiPrefs(null)
+      return normalizeUiPrefs(JSON.parse(readFileSync(uiPrefsPath(), 'utf8')))
+    } catch { return normalizeUiPrefs(null) }
+  }
+  const writeUiPrefs = (next) => {
+    const file = uiPrefsPath()
+    mkdirSync(dirname(file), { recursive: true })
+    const tmp = `${file}.tmp-${process.pid}-${Date.now()}`
+    writeFileSync(tmp, JSON.stringify(normalizeUiPrefs(next)) + '\n', 'utf8')
+    renameSync(tmp, file)
+  }
+
   ctx.inject(['webServer'], (sctx) => {
     let authContext = sctx
     if (typeof sctx.inject === 'function') {
@@ -1479,5 +1495,22 @@ export function apply(ctx, config) {
         }
       }),
     }), 'tool-policy save bridge')
+
+    sctx.effect(() => sctx.get('webServer').register({
+      kind: 'exact',
+      path: `${BRIDGE_PREFIX}/ui-prefs`,
+      handler: guardedPost(async (body) => {
+        if (typeof body?.guideCollapsed !== 'boolean') {
+          return { ok: true, prefs: readUiPrefs() }
+        }
+        const next = normalizeUiPrefs({ guideCollapsed: body.guideCollapsed })
+        try {
+          writeUiPrefs(next)
+          return { ok: true, prefs: next }
+        } catch (error) {
+          return { ok: false, error: String(error?.message || error) }
+        }
+      }),
+    }), 'tool-policy ui-prefs bridge')
   })
 }

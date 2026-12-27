@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { join, dirname } from 'node:path'
-import { buildPlainToolDefinition, reconcileLoadTools } from '../policy.js'
+import { buildPlainToolDefinition, normalizeUiPrefs, reconcileLoadTools } from '../policy.js'
 
 function makeHarness() {
   const layerTools = new Map()
@@ -130,4 +130,24 @@ test('host ESM packages are never loaded via synchronous require() (startup ERR_
     assert.ok(!src.includes(`loadHostModule('${esmPkg}')`), `must not load ESM package ${esmPkg} via synchronous require()`)
   }
   assert.ok(src.includes('loadHostEsmModule'), 'ESM loader helper must be used')
+})
+
+test('normalizeUiPrefs defaults to expanded and only persists strict boolean guideCollapsed', () => {
+  assert.deepEqual(normalizeUiPrefs(undefined), { guideCollapsed: false })
+  assert.deepEqual(normalizeUiPrefs(null), { guideCollapsed: false })
+  assert.deepEqual(normalizeUiPrefs('broken'), { guideCollapsed: false })
+  assert.deepEqual(normalizeUiPrefs([]), { guideCollapsed: false })
+  assert.deepEqual(normalizeUiPrefs({ guideCollapsed: 'yes' }), { guideCollapsed: false })
+  assert.deepEqual(normalizeUiPrefs({ guideCollapsed: true }), { guideCollapsed: true })
+  assert.deepEqual(normalizeUiPrefs({ guideCollapsed: false }), { guideCollapsed: false })
+})
+
+test('guide collapse persistence is wired end-to-end in host bridge and client', () => {
+  const rootDir = join(dirname(fileURLToPath(import.meta.url)), '..')
+  const indexSrc = readFileSync(join(rootDir, 'index.js'), 'utf8')
+  const clientSrc = readFileSync(join(rootDir, 'client.js'), 'utf8')
+  assert.ok(indexSrc.includes('`${BRIDGE_PREFIX}/ui-prefs`'), 'host must register /ui-prefs bridge route')
+  assert.ok(indexSrc.includes('writeUiPrefs(next)'), 'host must persist guideCollapsed')
+  assert.ok(clientSrc.includes("apiEndpoint('ui-prefs')"), 'client must call ui-prefs endpoint')
+  assert.ok(clientSrc.includes('setGuideOpen(!showGuide)'), 'guide toggle button must persist state')
 })

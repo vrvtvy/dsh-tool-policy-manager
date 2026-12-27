@@ -9,7 +9,7 @@ window.__ModuleLoader__.load({
     const ZH = {
       nav: '工具策略',
       title: '工具策略管理',
-      versionTag: '0.1.11',
+      versionTag: '0.1.12',
       subtitle: '按预设分别管理工具：常驻（直接给模型完整参数）、按需（平时只给一句话目录，模型用 load_tools 按需加载）、关闭（本预设禁用）、全局黑名单（所有预设硬封死）。所有修改先进入草稿，点「保存并应用」后立即生效并长期保存。',
       guideTitle: '30 秒看懂：常驻 / 按需 / 关闭 / 全局黑名单',
       guideCollapse: '收起说明',
@@ -145,7 +145,7 @@ window.__ModuleLoader__.load({
     const EN = {
       nav: 'Tool Policy',
       title: 'Tool Policy',
-      versionTag: '0.1.11',
+      versionTag: '0.1.12',
       subtitle: 'Manage tools per preset: Always-on (full schemas sent every turn), On-demand (only a one-line catalog until the model loads them via load_tools), Off (disabled in this preset), and Global blacklist (hard-blocked in every preset). Edits are kept as a draft until you click Save & Apply.',
       guideTitle: '30-second guide: Always-on / On-demand / Off / Global blacklist',
       guideCollapse: 'Hide guide',
@@ -281,6 +281,7 @@ window.__ModuleLoader__.load({
     const EMPTY_LOCALE_SNAP = Object.freeze({ active: '' })
     const EMPTY_CONTROLLER_SNAP = Object.freeze({ value: null, revision: 0 })
     const OTHER_PKG = '__other_tools__'
+    const GUIDE_COLLAPSED_KEY = 'dsh-tool-policy:guide-collapsed'
     const NON_RESTRICTABLE_NAMES = new Set(['run_code', 'cua', 'cua_run_code'])
     const cleanRestrictableNames = (value) => normalizeStrings(value).filter((n) => !NON_RESTRICTABLE_NAMES.has(n))
     const CJK_RE = /[\u3400-\u9fff]/
@@ -517,7 +518,9 @@ window.__ModuleLoader__.load({
       })
       const [saving, setSaving] = React.useState(false)
       const [notice, setNotice] = React.useState(null)
-      const [showGuide, setShowGuide] = React.useState(true)
+      const [showGuide, setShowGuide] = React.useState(() => {
+        try { return window.localStorage?.getItem(GUIDE_COLLAPSED_KEY) !== '1' } catch { return true }
+      })
 
       const [catalogLoading, setCatalogLoading] = React.useState(false)
       const [catalogErr, setCatalogErr] = React.useState('')
@@ -604,6 +607,35 @@ window.__ModuleLoader__.load({
       }, [])
 
       React.useEffect(() => { void loadCatalog(false) }, [loadCatalog])
+
+      // Persist guide collapse state in Host storage (~/.dsh/tool-policy-ui-prefs.json) so it
+      // survives DSH Host restarts where the GUI origin port changes (localStorage is port-scoped).
+      React.useEffect(() => {
+        let cancelled = false
+        fetch(apiEndpoint('ui-prefs'), {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: '{}',
+          signal: AbortSignal.timeout(10000),
+        }).then((r) => r.json()).then((data) => {
+          if (cancelled || !data?.ok || !data.prefs) return
+          const collapsed = Boolean(data.prefs.guideCollapsed)
+          setShowGuide(!collapsed)
+          try { window.localStorage?.setItem(GUIDE_COLLAPSED_KEY, collapsed ? '1' : '0') } catch { /* ignore */ }
+        }).catch(() => { /* keep localStorage fallback */ })
+        return () => { cancelled = true }
+      }, [])
+
+      const setGuideOpen = (nextOpen) => {
+        setShowGuide(nextOpen)
+        try { window.localStorage?.setItem(GUIDE_COLLAPSED_KEY, nextOpen ? '0' : '1') } catch { /* ignore */ }
+        fetch(apiEndpoint('ui-prefs'), {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ guideCollapsed: !nextOpen }),
+          signal: AbortSignal.timeout(10000),
+        }).catch(() => { /* already cached in localStorage */ })
+      }
 
       const currentDraftKey = JSON.stringify({
         deny: normalizeStrings(draftDeny),
@@ -1087,7 +1119,7 @@ window.__ModuleLoader__.load({
         h('div', { style: styles.guideCard },
           h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 } },
             h('strong', { style: { fontSize: 13.5 } }, t('guideTitle')),
-            h('button', { type: 'button', style: { ...styles.btn, padding: '4px 10px', fontSize: 12 }, onClick: () => setShowGuide(!showGuide) }, showGuide ? t('guideCollapse') : t('guideExpand')),
+            h('button', { type: 'button', 'data-testid': 'guide-toggle-btn', style: { ...styles.btn, padding: '4px 10px', fontSize: 12 }, onClick: () => setGuideOpen(!showGuide) }, showGuide ? t('guideCollapse') : t('guideExpand')),
           ),
           showGuide ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: 10 } },
             h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 8 } },
