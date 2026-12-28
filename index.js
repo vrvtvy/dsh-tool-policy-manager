@@ -11,6 +11,8 @@ import {
   buildCuaToolDefinitions,
   computePolicyState,
   estimateToolTokens,
+  extractCuaDefinitionSnapshots,
+  extractCuaRuntimeProfile,
   filterPolicyByRootAllow,
   foldExposureFromEvents,
   isRestrictableTool,
@@ -19,6 +21,7 @@ import {
   readSessionEvents,
   reconcileLoadTools,
   resolvePresetCuaToolName,
+  resolveCuaDefinitions,
   summarizeToolDescription,
   uniqueStrings,
 } from './policy.js'
@@ -397,6 +400,72 @@ function toCatalogItem(def, sourceMap) {
   }
 }
 
+// Canonical CUA schema cache: dsh-cua registers cua / cua_run_code only on live Agent own scopes,
+// so preset-scope reads cannot see them without a live session on that preset. Harvest from ALL
+// live agents and persist observed real schemas to ~/.dsh/tool-policy-cua-schemas.json so presets
+// without a live session (and restarts before any session starts) still get accurate schemas/tokens.
+const observedLiveCuaByName = new Map()
+let lastWrittenCuaCacheJson = ''
+
+function cuaSchemaCachePath() {
+  return join(homedir(), '.dsh', 'tool-policy-cua-schemas.json')
+}
+
+function readCachedCuaSchemas() {
+  try {
+    if (!existsSync(cuaSchemaCachePath())) return []
+    const parsed = JSON.parse(readFileSync(cuaSchemaCachePath(), 'utf8'))
+    const list = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.schemas) ? parsed.schemas : [])
+    return extractCuaDefinitionSnapshots(list)
+  } catch { return [] }
+}
+
+function collectCanonicalCuaDefs(ctx, toolsService, scopeApi = scopeApiModule) {
+  const rawCandidates = []
+  try { rawCandidates.push(...safeGetAll(toolsService, undefined, false)) } catch { /* ignore */ }
+  let liveAgents = []
+  try { liveAgents = ctx.get('agents')?.list?.() ?? [] } catch { liveAgents = [] }
+  for (const ag of liveAgents) {
+    try {
+      let key = ag
+      try { const k = scopeApi?.scopeOf?.(ag?.ctx); if (k !== undefined) key = k } catch { /* use ag */ }
+      rawCandidates.push(...safeGetAll(toolsService, key, true))
+    } catch { /* skip one agent */ }
+  }
+  for (const snap of extractCuaDefinitionSnapshots(rawCandidates)) {
+    observedLiveCuaByName.set(snap.name, snap)
+  }
+
+  // Merge cached-by-name with live-by-name (live wins per name, neither erases the other tool).
+  const mergedMap = new Map()
+  for (const c of readCachedCuaSchemas()) mergedMap.set(c.name, c)
+  let diskChanged = false
+  for (const [name, liveSnap] of observedLiveCuaByName) {
+    const prev = mergedMap.get(name)
+    if (!prev || JSON.stringify(prev) !== JSON.stringify(liveSnap)) {
+      mergedMap.set(name, liveSnap)
+      diskChanged = true
+    }
+  }
+  if (diskChanged) {
+    try {
+      const payload = JSON.stringify({ version: 1, schemas: [...mergedMap.values()] }, null, 2)
+      if (payload !== lastWrittenCuaCacheJson) {
+        const file = cuaSchemaCachePath()
+        mkdirSync(dirname(file), { recursive: true })
+        const tmp = `${file}.tmp-${process.pid}-${Date.now()}`
+        writeFileSync(tmp, payload, 'utf8')
+        renameSync(tmp, file)
+        lastWrittenCuaCacheJson = payload
+      }
+    } catch { /* cache write is best-effort */ }
+  }
+
+  let runtimeProfile = null
+  try { runtimeProfile = extractCuaRuntimeProfile(ctx.get('ptcRuntime')) } catch { runtimeProfile = extractCuaRuntimeProfile(null) }
+  return resolveCuaDefinitions([...observedLiveCuaByName.values()], [...mergedMap.values()], runtimeProfile)
+}
+
 const AgentToolRegistryClass = pipelineModule?.AgentToolRegistry
 const yamlModule = loadHostModule('yaml')
 const yamlParse = yamlModule?.parse || yamlModule?.default?.parse
@@ -613,7 +682,7 @@ export async function collectToolCatalog(ctx, options = {}) {
   const activeLoaderPackages = readActiveLoaderPackages(ctx)
   const cuaEnabled = activeLoaderPackages.includes(CUA_PACKAGE_NAME)
   const cuaAgentPreset = readCuaAgentPresetTarget(ctx)
-  const cuaDefsByName = new Map(buildCuaToolDefinitions().map((d) => [d.name, d]))
+  const cuaDefsByName = collectCanonicalCuaDefs(ctx, toolsService, scopeApiModule)
   let scannedScopePresets = 0
   const liveAgents = ctx.get('agents')?.list?.() ?? []
 
@@ -690,7 +759,7 @@ export async function collectToolCatalog(ctx, options = {}) {
             enabled: cuaEnabled,
           })
           const cuaDef = cuaDefsByName.get(cuaToolName)
-          if (cuaDef && !map.has(cuaToolName)) map.set(cuaToolName, toCatalogItem(cuaDef, sourceMap))
+          if (cuaDef) map.set(cuaToolName, toCatalogItem(cuaDef, sourceMap))
         }
         presetTools[preset.id] = [...map.values()].sort((a, b) => a.name.localeCompare(b.name))
         presetDiagnostics[preset.id] = {
@@ -903,8 +972,8 @@ export function createPolicyEngine(ctx, options = {}) {
               rootAllow: presetMeta.rootAllow,
               enabled: readActiveLoaderPackages(ctx).includes(CUA_PACKAGE_NAME),
             })
-            const cuaDef = buildCuaToolDefinitions().find((d) => d.name === cuaToolName)
-            if (cuaDef && !defMap.has(cuaToolName)) defMap.set(cuaToolName, cuaDef)
+            const cuaDef = collectCanonicalCuaDefs(ctx, toolsService, scopeApi).get(cuaToolName)
+            if (cuaDef) defMap.set(cuaToolName, cuaDef)
           }
           poolDefsByPreset.set(presetId, defMap)
           poolNamesByPreset.set(presetId, new Set(defMap.keys()))

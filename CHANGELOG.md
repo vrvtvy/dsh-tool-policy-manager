@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.1.13] - 2026-12-28
+
+### 修复 / Fixes
+
+- 修复 CUA 工具在不同预设下 Token 估算不一致（如同为 `cua_run_code` 在标准模式显示 `~158 tok`、在有存活会话的创造模式显示 `~1,163 tok`）的问题：
+  - 旧静态兜底定义描述与参数过时（缺少 `PtcToolRegistry` 拼接的 PTC 执行规则长文及 `timeoutMs` / `sandbox_permissions` / `justification` 参数），且无存活会话的预设才会命中兜底。
+  - `cua_run_code` 兜底改为按宿主 `ptcRuntime` 实时属性（`executionInstructions`、`programFormat`、`timeout`、`sandboxMode`）精确构造完整描述与参数 schema。
+  - 原始 `cua`（PTC 预设使用，真实参数 `oneOf` schema 约数千 token）与 `cua_run_code` 统一支持从全部存活 Agent 采集真实定义并落盘缓存到 `~/.dsh/tool-policy-cua-schemas.json`，各预设列表统一使用真实/缓存模板，不再随「该预设当前有没有开着会话」而跳变。
+
 ## [0.1.12] - 2026-12-27
 
 ### 新增 / Features

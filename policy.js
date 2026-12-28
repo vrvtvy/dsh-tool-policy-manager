@@ -49,8 +49,72 @@ export function filterPolicyByRootAllow(policy, rootAllow = null, loaderName = T
   }
 }
 
-/** Static catalog definitions for dsh-cua (its runtime passes plain objects, not defineTool literals). */
-export function buildCuaToolDefinitions() {
+const CUA_PROGRAM_LEAD = 'Run a TypeScript program to observe and operate desktop applications. The global cua object is ready to use; retain application and window objects across calls. Call other session tools directly outside cua_run_code. Use inspect(...values) to display selected text and images.'
+const CUA_PROGRAM_DIR_NOTE = " Each program starts in the Session's current directory. Running programs keep their initial directory."
+const CUA_ESCALATION_GUIDANCE = ' A sandbox escalation approves this complete program and its nested tool calls for one execution only. Request wider access only after evidence of a denial. Earlier effects may already have completed: inspect them before explicitly retrying. Programs are never replayed automatically.'
+const CUA_DESC_PARAM_TEXT = 'Clear, concise description of what this program does in active voice, 5-10 words (shown in the UI). Examples: "Count TODO markers across packages"; "Read failing test and its fixture"; "Rename config key in every cordis.yml".'
+
+/**
+ * Snapshot the plain runtime traits PtcToolRegistry uses to build cua_run_code's dynamic
+ * description/parameters (matches host dsh-tool-registry-ptc getters).
+ */
+export function extractCuaRuntimeProfile(rt) {
+  const obj = rt && typeof rt === 'object' ? rt : {}
+  const timeout = obj.timeout && typeof obj.timeout === 'object' ? obj.timeout : {}
+  return {
+    executionInstructions: typeof obj.executionInstructions === 'string' ? obj.executionInstructions : '',
+    programFormat: obj.programFormat === 'function-body' ? 'function-body' : 'statements',
+    timeoutDefaultMs: Number.isFinite(timeout.defaultMs) ? timeout.defaultMs : 120000,
+    timeoutMaxMs: Number.isFinite(timeout.maxMs) ? timeout.maxMs : 600000,
+    sandboxMode: typeof obj.sandboxMode === 'string' && obj.sandboxMode ? obj.sandboxMode : null,
+  }
+}
+
+function buildCuaRunCodeDefinition(profile) {
+  const codeDescription = profile.programFormat === 'function-body'
+    ? 'The program: the body of an async TypeScript function.'
+    : "The TypeScript program to execute, following this tool's execution instructions."
+  const instructions = typeof profile.executionInstructions === 'string' ? profile.executionInstructions : ''
+  const description = CUA_PROGRAM_LEAD
+    + (instructions ? ` ${instructions}` : '')
+    + CUA_PROGRAM_DIR_NOTE
+    + (profile.sandboxMode !== null ? CUA_ESCALATION_GUIDANCE : '')
+  const properties = {
+    code: { type: 'string', description: codeDescription },
+    description: { type: 'string', description: CUA_DESC_PARAM_TEXT },
+    timeoutMs: {
+      type: 'number',
+      description: `Positive elapsed-time budget in milliseconds, including nested tool and approval waits. Default ${profile.timeoutDefaultMs}; capped at ${profile.timeoutMaxMs}. Zero does not disable the deadline.`,
+    },
+  }
+  if (profile.sandboxMode !== null) {
+    properties.sandbox_permissions = {
+      type: 'string',
+      description: 'Wider sandbox mode for this complete program execution; requires justification and approval.',
+      enum: ['workspace-write', 'danger-full-access'],
+    }
+    properties.justification = {
+      type: 'string',
+      description: 'Reason this complete program needs wider access, shown to the user for approval.',
+    }
+  }
+  return {
+    name: CUA_PROGRAM_TOOL_NAME,
+    description,
+    parameters: { type: 'object', properties, required: ['code', 'description'] },
+  }
+}
+
+/**
+ * Static catalog definitions for dsh-cua when neither a live session nor a cached schema is available.
+ * cua_run_code mirrors PtcToolRegistry's runtime-driven description and parameter schema so token
+ * estimates match real sessions (~1.15k tok) instead of the old truncated 158-tok stub. Raw `cua`
+ * uses a compact placeholder schema and is upgraded to the real oneOf schema via live/cache templates.
+ */
+export function buildCuaToolDefinitions(runtimeProfile) {
+  const profile = runtimeProfile && typeof runtimeProfile === 'object'
+    ? { ...extractCuaRuntimeProfile(null), ...runtimeProfile }
+    : extractCuaRuntimeProfile(null)
   return [
     {
       name: CUA_RAW_TOOL_NAME,
@@ -67,18 +131,44 @@ export function buildCuaToolDefinitions() {
         },
       },
     },
-    {
-      name: CUA_PROGRAM_TOOL_NAME,
-      description: 'Run a TypeScript program to observe and operate desktop applications. The global cua object is ready to use; retain application and window objects across calls. Call other session tools directly outside cua_run_code. Use inspect(...values) to display selected text and images.',
-      parameters: {
-        type: 'object',
-        properties: {
-          code: { type: 'string', description: 'TypeScript program to execute in the persistent computer-use runtime with global cua available.' },
-          description: { type: 'string', description: 'Clear, concise description of what this program does in active voice, 5-10 words.' },
-        },
-      },
-    },
+    buildCuaRunCodeDefinition(profile),
   ]
+}
+
+/**
+ * Extract plain, JSON-serializable snapshots of real CUA tool definitions from any source
+ * iterable. Live PtcToolRegistry definitions expose description/parameters via getters;
+ * snapshotting detaches them into stable plain data for caching and token estimation.
+ */
+export function extractCuaDefinitionSnapshots(defs) {
+  const out = []
+  for (const def of defs || []) {
+    try {
+      if (!def || (def.name !== CUA_RAW_TOOL_NAME && def.name !== CUA_PROGRAM_TOOL_NAME)) continue
+      const name = def.name
+      const description = def.description
+      const parameters = def.parameters
+      if (typeof description !== 'string' || !parameters || typeof parameters !== 'object') continue
+      const snapshot = JSON.parse(JSON.stringify({ name, description, parameters }))
+      if (snapshot.parameters && typeof snapshot.parameters === 'object') out.push(snapshot)
+    } catch { /* skip throwing getter or non-serializable */ }
+  }
+  return out
+}
+
+/**
+ * Canonical CUA definitions for catalog listing: live-harvested real schema > on-disk cached
+ * schema (captured from a live session on a previous run) > runtime-derived static fallback.
+ */
+export function resolveCuaDefinitions(liveDefs = [], cachedDefs = [], runtimeProfile = null) {
+  const staticByName = new Map(buildCuaToolDefinitions(runtimeProfile).map((d) => [d.name, d]))
+  for (const def of extractCuaDefinitionSnapshots(cachedDefs)) {
+    staticByName.set(def.name, def)
+  }
+  for (const def of extractCuaDefinitionSnapshots(liveDefs)) {
+    staticByName.set(def.name, def)
+  }
+  return staticByName
 }
 
 /**

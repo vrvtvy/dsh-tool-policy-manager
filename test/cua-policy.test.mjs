@@ -5,8 +5,11 @@ import {
   buildCuaToolDefinitions,
   computePolicyState,
   estimateToolTokens,
+  extractCuaDefinitionSnapshots,
+  extractCuaRuntimeProfile,
   isRestrictableTool,
   normalizePresetPolicy,
+  resolveCuaDefinitions,
   resolveCuaPresetToolName,
   resolvePresetCuaToolName,
 } from '../policy.js'
@@ -67,4 +70,60 @@ test('buildCuaToolDefinitions provides attributed names with descriptions and to
     assert.ok(estimateToolTokens(def) > 20)
   }
   assert.equal(CUA_PACKAGE_NAME, '@deepseek-ai/dsh-cua')
+})
+
+test('extractCuaRuntimeProfile and buildCuaToolDefinitions mirror real PtcToolRegistry schema', () => {
+  const profile = extractCuaRuntimeProfile({
+    executionInstructions: 'The program contains TypeScript REPL statements; top-level await is supported.',
+    programFormat: 'statements',
+    timeout: { defaultMs: 120000, maxMs: 600000 },
+    sandboxMode: 'danger-full-access',
+  })
+  const defs = buildCuaToolDefinitions(profile)
+  const runCode = defs.find((d) => d.name === 'cua_run_code')
+  assert.deepEqual(runCode.parameters.required, ['code', 'description'])
+  assert.deepEqual(Object.keys(runCode.parameters.properties), ['code', 'description', 'timeoutMs', 'sandbox_permissions', 'justification'])
+  assert.ok(runCode.description.includes('The program contains TypeScript REPL statements'))
+  assert.ok(runCode.description.includes("Running programs keep their initial directory."))
+  assert.ok(runCode.description.includes('A sandbox escalation approves this complete program'))
+  assert.ok(runCode.parameters.properties.timeoutMs.description.includes('Default 120000; capped at 600000'))
+  assert.ok(estimateToolTokens(runCode) > 400, 'static fallback must no longer be the 158-tok truncated stub')
+
+  // No sandbox / no timeout capability -> omit those fields and guidance
+  const bare = buildCuaToolDefinitions({ ...profile, sandboxMode: null })[1]
+  assert.deepEqual(Object.keys(bare.parameters.properties), ['code', 'description', 'timeoutMs'])
+  assert.equal(bare.description.includes('A sandbox escalation approves'), false)
+
+  const fnBody = buildCuaToolDefinitions({ ...profile, programFormat: 'function-body' })[1]
+  assert.equal(fnBody.parameters.properties.code.description, 'The program: the body of an async TypeScript function.')
+})
+
+test('extractCuaDefinitionSnapshots detaches live getters into plain JSON', () => {
+  let descReads = 0
+  const live = {
+    name: 'cua',
+    get description() { descReads += 1; return 'live cua desc' },
+    get parameters() { return { type: 'object', properties: { method: { type: 'string' } } } },
+  }
+  const snaps = extractCuaDefinitionSnapshots([live, { name: 'web_search', description: 'x', parameters: {} }])
+  assert.equal(snaps.length, 1)
+  const before = JSON.stringify(snaps[0])
+  assert.equal(descReads, 1)
+  assert.equal(JSON.stringify(snaps[0]), before)
+  assert.deepEqual(Object.keys(snaps[0]).sort(), ['description', 'name', 'parameters'])
+})
+
+test('resolveCuaDefinitions prioritizes live over cached over static per tool without cross-tool loss', () => {
+  const cachedCua = { name: 'cua', description: 'cached raw cua schema desc '.repeat(30), parameters: { type: 'object', oneOf: [{ properties: { method: { enum: ['getApp'] } } }] } }
+  const liveRunCode = { name: 'cua_run_code', description: 'live program desc', parameters: { type: 'object', properties: { code: { type: 'string' } } } }
+
+  const merged = resolveCuaDefinitions([liveRunCode], [cachedCua], extractCuaRuntimeProfile(null))
+  assert.equal(merged.get('cua_run_code').description, 'live program desc')
+  // cached raw `cua` must survive even when live harvest only saw `cua_run_code`
+  assert.equal(merged.get('cua').description, cachedCua.description)
+  assert.ok(estimateToolTokens(merged.get('cua')) > 100)
+
+  // Without live or cached for a tool, static fallback applies
+  const onlyStaticCua = resolveCuaDefinitions([], [], extractCuaRuntimeProfile(null))
+  assert.equal(onlyStaticCua.get('cua_run_code').name, 'cua_run_code')
 })
