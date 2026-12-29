@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.1.14] - 2026-12-29
+
+### 修复 / Fixes
+
+- 修正 PTC 根预设（`ptc`、自定义 `ptc-clean` 等模型原生工具列表只有 `run_code` 的预设）下「当前常驻 / 合计 Token」估算口径错误的问题：
+  - PTC 根下模型只收到 `run_code` 的 JSON schema，其余 `tools.*` 工具以 `tools:sdk` 系统提示词里的 TypeScript 声明文本常驻，此前统一按 JSON schema 长度（`name + description + parameters` ÷ 4）估算并不符实际。
+  - 新增目录字段 `sdkTokens`：直接调用宿主 `@deepseek-ai/dsh-tool-registry-ptc` 的 `renderToolsSdk` 计算每个工具声明块在 `tools:sdk` 中的精确边际字符长度 ÷ 4（并按 `omitSandbox` 规则省略沙箱提权参数）。PTC 根预设的行徽标、统计卡与插件分组 Token 汇总统一使用 `sdkTokens` 并显示专属口径说明；普通原生根预设（`standard` / `cordis` 等）仍使用原生 JSON schema 估算（如 `cua_run_code` ≈ 1,163 tok）。
+  - 典型校准结果：内置 `ptc` 预设里的 `cua` 参数为复杂 `oneOf`，被宿主 `jsonSchemaToTs` 回退为 `args: unknown`，其在 `tools:sdk` 中实际只占约 73 tok（不再是旧兜底的 178 或按未发送 JSON schema 算的约 4,870）；自定义 `ptc-clean`（ID ≠ `agentPreset` 默认 `'ptc'`）注入的是 `cua_run_code` 绑定，按其在 `tools:sdk` 的声明块长度估算。
+  - 内置 `cua-raw-schemas.json`（宿主 `dsh-cua` zod `requestSchema` 生成的完整 `oneOf` 参数 schema）作为原始 `cua` 定义兜底并随包发布，替代旧 178 tok 的两字段简版假 schema；仍遵循「实时会话采集 > 本地缓存 > 内置真实 schema」优先级。
+
 ## [0.1.13] - 2026-12-28
 
 ### 修复 / Fixes

@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync,
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { createRequire } from 'node:module'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import {
   CUA_HOST_TOOL_NAMES,
   CUA_PACKAGE_NAME,
@@ -11,6 +11,7 @@ import {
   buildCuaToolDefinitions,
   computePolicyState,
   estimateToolTokens,
+  estimatePtcBindingTokens,
   extractCuaDefinitionSnapshots,
   extractCuaRuntimeProfile,
   filterPolicyByRootAllow,
@@ -75,12 +76,26 @@ async function loadHostEsmModule(pkg) {
 const scopeModulePromise = loadHostEsmModule('@deepseek-ai/dsh-scope')
 const pipelineModulePromise = loadHostEsmModule('@deepseek-ai/dsh-tools/pipeline')
 const dshToolsModulePromise = loadHostEsmModule('@deepseek-ai/dsh-tools')
+const ptcRegistryModulePromise = loadHostEsmModule('@deepseek-ai/dsh-tool-registry-ptc')
 
-const [scopeModule, pipelineModule, dshToolsModule] = await Promise.all([
+const [scopeModule, pipelineModule, dshToolsModule, ptcRegistryModule] = await Promise.all([
   scopeModulePromise,
   pipelineModulePromise,
   dshToolsModulePromise,
+  ptcRegistryModulePromise,
 ])
+
+const ptcRenderSdk = typeof ptcRegistryModule?.renderToolsSdk === 'function' ? ptcRegistryModule.renderToolsSdk : null
+
+function readPtcSdkOptions(ctx) {
+  try {
+    const rt = ctx?.get?.('ptcRuntime')
+    return {
+      programFormat: rt?.programFormat || 'statements',
+      omitSandbox: rt ? rt.sandboxMode !== undefined : true,
+    }
+  } catch { return { programFormat: 'statements', omitSandbox: true } }
+}
 
 const schemasteryModule = loadHostModule('@deepseek-ai/schemastery')
 if (!schemasteryModule) {
@@ -393,6 +408,7 @@ function toCatalogItem(def, sourceMap) {
     name: def.name,
     description: desc || src?.description || '',
     tokens: estimateToolTokens(def),
+    sdkTokens: estimatePtcBindingTokens(def, ptcRenderSdk),
     packages: [...pkgs].sort(),
     inRuntime: true,
     nonRestrictable: !isRestrictableTool(def.name),
@@ -463,7 +479,19 @@ function collectCanonicalCuaDefs(ctx, toolsService, scopeApi = scopeApiModule) {
 
   let runtimeProfile = null
   try { runtimeProfile = extractCuaRuntimeProfile(ctx.get('ptcRuntime')) } catch { runtimeProfile = extractCuaRuntimeProfile(null) }
-  return resolveCuaDefinitions([...observedLiveCuaByName.values()], [...mergedMap.values()], runtimeProfile)
+  return resolveCuaDefinitions([...observedLiveCuaByName.values()], [...mergedMap.values()], runtimeProfile, readBundledCuaRawFallback())
+}
+
+let bundledCuaRawFallbackCache
+function readBundledCuaRawFallback() {
+  if (bundledCuaRawFallbackCache !== undefined) return bundledCuaRawFallbackCache
+  bundledCuaRawFallbackCache = null
+  try {
+    const file = fileURLToPath(new URL('./cua-raw-schemas.json', import.meta.url))
+    const parsed = JSON.parse(readFileSync(file, 'utf8'))
+    bundledCuaRawFallbackCache = (process.platform === 'win32' ? parsed?.systemInput : parsed?.portable) || parsed?.portable || parsed?.systemInput || null
+  } catch { bundledCuaRawFallbackCache = null }
+  return bundledCuaRawFallbackCache
 }
 
 const AgentToolRegistryClass = pipelineModule?.AgentToolRegistry

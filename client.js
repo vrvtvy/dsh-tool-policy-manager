@@ -9,7 +9,7 @@ window.__ModuleLoader__.load({
     const ZH = {
       nav: '工具策略',
       title: '工具策略管理',
-      versionTag: '0.1.13',
+      versionTag: '0.1.14',
       subtitle: '按预设分别管理工具：常驻（直接给模型完整参数）、按需（平时只给一句话目录，模型用 load_tools 按需加载）、关闭（本预设禁用）、全局黑名单（所有预设硬封死）。所有修改先进入草稿，点「保存并应用」后立即生效并长期保存。',
       guideTitle: '30 秒看懂：常驻 / 按需 / 关闭 / 全局黑名单',
       guideCollapse: '收起说明',
@@ -136,6 +136,8 @@ window.__ModuleLoader__.load({
       tokenTipOndemand: '完整定义估算为 {tok}。\n当前为按需：平时只在 load_tools 目录中占一行工具名与摘要，模型调用 load_tools 加载后才把完整定义加入上下文。',
       tokenTipHidden: '完整定义估算为 {tok}。\n当前已对本模型隐藏/封禁，不占模型上下文 token。',
       tokenTipUnloaded: '完整定义估算为 {tok}。\n当前未向模型开放，不占模型上下文 token。',
+      tokenTipPtc: 'PTC 声明块估算为 {tok}（当前：{state}）。\nPTC 模式下模型原生工具列表只有 run_code，其余工具常驻在系统提示词的 tools:sdk 代码声明段里。\n估算口径：用宿主 renderToolsSdk 实际生成的该工具声明块字符数 ÷ 4（非 JSON schema 长度，例如参数转 TS 类型失败的工具会显示为 args: unknown）。',
+      pkgTokTipPtc: '基于当前列表中显示的 {n} 个工具估算（清空筛选看整包完整总量）：\n· 声明块合计：{total}（这些绑定全部声明在 tools:sdk 中时的体量）\n· 当前常驻绑定：{always}（当前实际保留在 tools:sdk 提示词段落中的绑定声明文本占用）\n· 按需折叠绑定完整声明：{ondemand}（折叠后从 tools:sdk 隐藏，平时只占 load_tools 目录一行摘要）\n· 关闭 / 全局黑名单 / 未启用：当前不占 token\n\n估算口径：PTC 下模型只收到 run_code 的 JSON schema，其余工具以宿主 renderToolsSdk 生成的 TypeScript 声明块常驻于 tools:sdk，故按实际声明块字符数 ÷ 4 估算。',
       pkgTokTotal: '合计 {tok}',
       pkgTokAlways: '当前常驻 {tok}',
       pkgTokOndemand: '按需折叠 {tok}',
@@ -145,7 +147,7 @@ window.__ModuleLoader__.load({
     const EN = {
       nav: 'Tool Policy',
       title: 'Tool Policy',
-      versionTag: '0.1.13',
+      versionTag: '0.1.14',
       subtitle: 'Manage tools per preset: Always-on (full schemas sent every turn), On-demand (only a one-line catalog until the model loads them via load_tools), Off (disabled in this preset), and Global blacklist (hard-blocked in every preset). Edits are kept as a draft until you click Save & Apply.',
       guideTitle: '30-second guide: Always-on / On-demand / Off / Global blacklist',
       guideCollapse: 'Hide guide',
@@ -272,6 +274,8 @@ window.__ModuleLoader__.load({
       tokenTipOndemand: 'Full schema estimate: {tok}.\nCurrently On-demand: only one summary line is listed in the load_tools catalog until the model calls load_tools, which then adds the full schema to context.',
       tokenTipHidden: 'Full schema estimate: {tok}.\nCurrently hidden/blocked from the model, costing 0 context tokens.',
       tokenTipUnloaded: 'Full schema estimate: {tok}.\nCurrently not exposed to the model, costing 0 context tokens.',
+      tokenTipPtc: 'PTC declaration block estimate: {tok} (current: {state}).\nOn a PTC root only run_code is a native tool; other bindings live in the tools:sdk system prompt section.\nFormula: character length of this binding\'s block rendered by the host\'s renderToolsSdk ÷ 4 (not JSON schema length — e.g. parameters that fail TS projection render as args: unknown).',
+      pkgTokTipPtc: 'Estimated over the {n} tool(s) shown (clear filters for whole-package totals):\n· Full declaration total: {total} (cost if all are declared in tools:sdk)\n· Currently Always-on bindings: {always} (declaration text currently present in tools:sdk)\n· Full declarations of On-demand tools: {ondemand} (hidden from tools:sdk while folded; only one summary line in load_tools remains)\n· Off / Blacklisted / Not-enabled: 0 current cost\n\nFormula: on a PTC root only run_code ships as JSON schema, other bindings ship as TypeScript declarations in tools:sdk rendered by host renderToolsSdk, so estimate block characters ÷ 4.',
       pkgTokTotal: 'Total {tok}',
       pkgTokAlways: 'Always-on {tok}',
       pkgTokOndemand: 'Folded {tok}',
@@ -448,10 +452,15 @@ window.__ModuleLoader__.load({
     }
 
     function fmtTok(n) { return `~${Number(n || 0).toLocaleString()} tok` }
-    function rowTokens(row) { const n = Number(row?.tokens); return Number.isFinite(n) && n > 0 ? n : 50 }
-    function sumRowTokens(rows, pred) {
+    function rowTokens(row, ptcRoot = false) {
+      const n = Number(ptcRoot ? row?.sdkTokens : row?.tokens)
+      if (Number.isFinite(n) && n > 0) return n
+      const m = Number(row?.tokens)
+      return Number.isFinite(m) && m > 0 ? m : 50
+    }
+    function sumRowTokens(rows, pred, ptcRoot = false) {
       let sum = 0
-      for (const r of rows) if (!pred || pred(r)) sum += rowTokens(r)
+      for (const r of rows) if (!pred || pred(r)) sum += rowTokens(r, ptcRoot)
       return sum
     }
 
@@ -755,6 +764,7 @@ window.__ModuleLoader__.load({
               name: n,
               description: f?.description || '',
               tokens: f?.tokens || 50,
+              sdkTokens: f?.sdkTokens || f?.tokens || 50,
               packages: f?.packages || [],
               inRuntime: presetNameSet.has(n),
             })
@@ -784,8 +794,8 @@ window.__ModuleLoader__.load({
       }, [allRows, globalDenySet, disabledSet, ondemandSet])
 
       const alwaysTokens = React.useMemo(
-        () => allRows.filter((r) => rowCats(r) === 'always').reduce((s, r) => s + (r.tokens || 50), 0),
-        [allRows, globalDenySet, disabledSet, ondemandSet],
+        () => allRows.filter((r) => rowCats(r) === 'always').reduce((s, r) => s + rowTokens(r, isPtcRoot), 0),
+        [allRows, globalDenySet, disabledSet, ondemandSet, isPtcRoot],
       )
 
       const visibleRows = React.useMemo(() => {
@@ -962,14 +972,20 @@ window.__ModuleLoader__.load({
         const descText = displayToolDesc(row.description)
         const hostBoundTip = isPtcRoot ? t('hostBoundCuaPtcTip') : t('hostBoundCuaNativeTip')
         const hostBoundLabel = isRunCode ? t('runCodeTip') : (isPtcRoot ? t('hostBoundCuaLabelPtc') : t('hostBoundCuaLabelNative'))
-        const fullTok = rowTokens(row)
-        const tokTip = cat === 'always'
-          ? t('tokenTipAlways', { tok: fmtTok(fullTok) })
-          : cat === 'ondemand'
-            ? t('tokenTipOndemand', { tok: fmtTok(fullTok) })
-            : (cat === 'disabled' || cat === 'global')
-              ? t('tokenTipHidden', { tok: fmtTok(fullTok) })
-              : t('tokenTipUnloaded', { tok: fmtTok(fullTok) })
+        const fullTok = rowTokens(row, isPtcRoot)
+        const ptcStateLabel = cat === 'always' ? t('statusAlways')
+          : cat === 'ondemand' ? t('statusOndemand')
+            : (cat === 'disabled' || cat === 'global') ? t('statusClosed')
+              : t('statusPkgOff')
+        const tokTip = isPtcRoot
+          ? t('tokenTipPtc', { tok: fmtTok(fullTok), state: ptcStateLabel })
+          : cat === 'always'
+            ? t('tokenTipAlways', { tok: fmtTok(fullTok) })
+            : cat === 'ondemand'
+              ? t('tokenTipOndemand', { tok: fmtTok(fullTok) })
+              : (cat === 'disabled' || cat === 'global')
+                ? t('tokenTipHidden', { tok: fmtTok(fullTok) })
+                : t('tokenTipUnloaded', { tok: fmtTok(fullTok) })
         return h('div', { key: row.name, style: styles.toolRow },
           h('div', { style: styles.toolMeta },
             h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
@@ -1292,10 +1308,10 @@ window.__ModuleLoader__.load({
                 const isCol = Boolean(collapsedPkgs[pkgKey])
                 const zhTitle = isZh ? getPkgZhTitle(pkgKey) : ''
                 const pkgDesc = getPkgDescText(pkgKey)
-                const pkgTotalTok = sumRowTokens(rows)
-                const pkgAlwaysTok = sumRowTokens(rows, (r) => rowCats(r) === 'always')
-                const pkgOndemandTok = sumRowTokens(rows, (r) => rowCats(r) === 'ondemand')
-                const pkgTokTitle = t('pkgTokTip', {
+                const pkgTotalTok = sumRowTokens(rows, null, isPtcRoot)
+                const pkgAlwaysTok = sumRowTokens(rows, (r) => rowCats(r) === 'always', isPtcRoot)
+                const pkgOndemandTok = sumRowTokens(rows, (r) => rowCats(r) === 'ondemand', isPtcRoot)
+                const pkgTokTitle = t(isPtcRoot ? 'pkgTokTipPtc' : 'pkgTokTip', {
                   n: rows.length,
                   total: fmtTok(pkgTotalTok),
                   always: fmtTok(pkgAlwaysTok),

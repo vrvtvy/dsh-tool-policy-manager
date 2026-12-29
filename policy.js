@@ -109,17 +109,25 @@ function buildCuaRunCodeDefinition(profile) {
  * Static catalog definitions for dsh-cua when neither a live session nor a cached schema is available.
  * cua_run_code mirrors PtcToolRegistry's runtime-driven description and parameter schema so token
  * estimates match real sessions (~1.15k tok) instead of the old truncated 158-tok stub. Raw `cua`
- * uses a compact placeholder schema and is upgraded to the real oneOf schema via live/cache templates.
+ * uses rawCuaFallback (the bundled real zod-generated oneOf schema from dsh-cua, ~4.3k-4.9k tok)
+ * when provided, and is still upgraded to live/cache schemas when observed.
  */
-export function buildCuaToolDefinitions(runtimeProfile) {
+export function buildCuaToolDefinitions(runtimeProfile, rawCuaFallback = null) {
   const profile = runtimeProfile && typeof runtimeProfile === 'object'
     ? { ...extractCuaRuntimeProfile(null), ...runtimeProfile }
     : extractCuaRuntimeProfile(null)
+  const hasBundledRaw = Boolean(
+    rawCuaFallback && typeof rawCuaFallback === 'object'
+    && typeof rawCuaFallback.description === 'string'
+    && rawCuaFallback.parameters && typeof rawCuaFallback.parameters === 'object',
+  )
   return [
     {
       name: CUA_RAW_TOOL_NAME,
-      description: 'Inspect desktop access, select an application and window, read accessibility state, capture screenshots or dispatch input. Use appHandle from getApp; verify actions by reading fresh state.',
-      parameters: {
+      description: hasBundledRaw
+        ? rawCuaFallback.description
+        : 'Inspect desktop access, select an application and window, read accessibility state, capture screenshots or dispatch input. Use appHandle from getApp; verify actions by reading fresh state.',
+      parameters: hasBundledRaw ? rawCuaFallback.parameters : {
         type: 'object',
         description: 'Computer-use request envelope dispatched to the desktop provider (method + params, or method-specific arguments).',
         properties: {
@@ -160,8 +168,8 @@ export function extractCuaDefinitionSnapshots(defs) {
  * Canonical CUA definitions for catalog listing: live-harvested real schema > on-disk cached
  * schema (captured from a live session on a previous run) > runtime-derived static fallback.
  */
-export function resolveCuaDefinitions(liveDefs = [], cachedDefs = [], runtimeProfile = null) {
-  const staticByName = new Map(buildCuaToolDefinitions(runtimeProfile).map((d) => [d.name, d]))
+export function resolveCuaDefinitions(liveDefs = [], cachedDefs = [], runtimeProfile = null, rawCuaFallback = null) {
+  const staticByName = new Map(buildCuaToolDefinitions(runtimeProfile, rawCuaFallback).map((d) => [d.name, d]))
   for (const def of extractCuaDefinitionSnapshots(cachedDefs)) {
     staticByName.set(def.name, def)
   }
@@ -465,6 +473,57 @@ export function estimateToolTokens(def) {
     return Math.max(1, Math.ceil(text.length / 4))
   } catch {
     return 50
+  }
+}
+
+const SDK_TOKEN_CACHE = new Map()
+
+/**
+ * Estimate how many tokens a tool actually costs as an always-on entry under a PTC root.
+ * On a PTC root (PtcToolRegistry), the model's native tool list only contains `run_code`;
+ * every other binding lives in the system prompt's `tools:sdk` section as a TypeScript
+ * declaration block rendered by the host's renderToolsSdk. This computes the exact marginal
+ * character length added by that binding to renderToolsSdk's output (divided by 4), applying
+ * the same sandbox-escalation parameter omission as PtcToolRegistry.renderSdk when confined.
+ */
+export function estimatePtcBindingTokens(def, renderSdk, { programFormat = 'statements', omitSandbox = true } = {}) {
+  if (typeof renderSdk !== 'function') return estimateToolTokens(def)
+  try {
+    const rawParams = def?.parameters && typeof def.parameters === 'object' ? def.parameters : { type: 'object', properties: {} }
+    let parameters = rawParams
+    if (omitSandbox && rawParams.type === 'object' && rawParams.properties
+      && rawParams.properties.sandbox_permissions && rawParams.properties.justification) {
+      const nextProps = { ...rawParams.properties }
+      delete nextProps.sandbox_permissions
+      delete nextProps.justification
+      parameters = { ...rawParams, properties: nextProps }
+      if (Array.isArray(rawParams.required)) {
+        const nextReq = rawParams.required.filter((k) => k !== 'sandbox_permissions' && k !== 'justification')
+        if (nextReq.length) parameters.required = nextReq
+        else delete parameters.required
+      }
+    }
+    const projected = {
+      name: def?.name || '',
+      description: typeof def?.description === 'string' ? def.description : '',
+      parameters,
+      output: def?.output?.schema || def?.outputSchema || {},
+    }
+    const key = JSON.stringify([programFormat, omitSandbox, projected.name, projected.description, projected.parameters, projected.output])
+    const hit = SDK_TOKEN_CACHE.get(key)
+    if (hit !== undefined) return hit
+    const fullLen = String(renderSdk([projected], programFormat)).length
+    const emptyLen = String(renderSdk([], programFormat)).length
+    const marginal = Math.max(0, fullLen - emptyLen)
+    const tokens = marginal > 0 ? Math.max(1, Math.ceil(marginal / 4)) : estimateToolTokens(def)
+    if (SDK_TOKEN_CACHE.size > 3000) {
+      let n = 0
+      for (const k of SDK_TOKEN_CACHE.keys()) { SDK_TOKEN_CACHE.delete(k); if (++n >= 500) break }
+    }
+    SDK_TOKEN_CACHE.set(key, tokens)
+    return tokens
+  } catch {
+    return estimateToolTokens(def)
   }
 }
 

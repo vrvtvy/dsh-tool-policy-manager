@@ -126,7 +126,7 @@ test('buildPlainToolDefinition produces a valid JSON Schema tool definition with
 
 test('host ESM packages are never loaded via synchronous require() (startup ERR_REQUIRE_ESM_RACE_CONDITION guard)', () => {
   const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'index.js'), 'utf8')
-  for (const esmPkg of ['@deepseek-ai/dsh-tools', '@deepseek-ai/dsh-tools/pipeline', '@deepseek-ai/dsh-scope']) {
+  for (const esmPkg of ['@deepseek-ai/dsh-tools', '@deepseek-ai/dsh-tools/pipeline', '@deepseek-ai/dsh-tool-registry-ptc', '@deepseek-ai/dsh-scope']) {
     assert.ok(!src.includes(`loadHostModule('${esmPkg}')`), `must not load ESM package ${esmPkg} via synchronous require()`)
   }
   assert.ok(src.includes('loadHostEsmModule'), 'ESM loader helper must be used')

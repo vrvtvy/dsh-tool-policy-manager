@@ -1,10 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { join, dirname } from 'node:path'
 import {
   CUA_PACKAGE_NAME,
   buildCuaToolDefinitions,
   computePolicyState,
   estimateToolTokens,
+  estimatePtcBindingTokens,
   extractCuaDefinitionSnapshots,
   extractCuaRuntimeProfile,
   isRestrictableTool,
@@ -126,4 +130,47 @@ test('resolveCuaDefinitions prioritizes live over cached over static per tool wi
   // Without live or cached for a tool, static fallback applies
   const onlyStaticCua = resolveCuaDefinitions([], [], extractCuaRuntimeProfile(null))
   assert.equal(onlyStaticCua.get('cua_run_code').name, 'cua_run_code')
+})
+
+test('bundled cua-raw-schemas.json provides real oneOf parameters and replaces the 178-tok stub', () => {
+  const root = join(dirname(fileURLToPath(import.meta.url)), '..')
+  const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+  assert.ok(pkg.files.includes('cua-raw-schemas.json'), 'cua-raw-schemas.json must ship in npm tarball')
+
+  const raw = JSON.parse(readFileSync(join(root, 'cua-raw-schemas.json'), 'utf8'))
+  for (const variant of [raw.portable, raw.systemInput]) {
+    assert.equal(variant.name, 'cua')
+    assert.ok(Array.isArray(variant.parameters.oneOf) && variant.parameters.oneOf.length > 10)
+    assert.ok(estimateToolTokens(variant) > 4000, 'bundled raw cua schema must reflect multi-kilobyte real schema')
+  }
+  assert.ok(estimateToolTokens(raw.systemInput) > 4800, `win32 systemInput schema expected >4800 tok, got ${estimateToolTokens(raw.systemInput)}`)
+
+  const merged = resolveCuaDefinitions([], [], extractCuaRuntimeProfile(null), raw.systemInput)
+  assert.equal(estimateToolTokens(merged.get('cua')), estimateToolTokens(raw.systemInput))
+
+  // Live / cached definitions still win over bundled static schema
+  const liveCua = { name: 'cua', description: 'live override desc', parameters: { type: 'object', properties: { method: { type: 'string' } } } }
+  assert.equal(resolveCuaDefinitions([liveCua], [], null, raw.systemInput).get('cua').description, 'live override desc')
+})
+
+test('estimatePtcBindingTokens measures marginal renderToolsSdk block length and omits sandbox params', () => {
+  const base = 'HEADER\n'
+  const fakeRender = (defs) => base + defs.map((d) => `\n\nAvailable run_code tool ${d.name}: (args: ${d.parameters.properties?.sandbox_permissions ? 'with-sandbox' : 'stripped'})`).join('')
+  const def = {
+    name: 'cua_run_code',
+    description: 'x'.repeat(400),
+    parameters: {
+      type: 'object',
+      properties: {
+        code: { type: 'string', description: 'y'.repeat(200) },
+        sandbox_permissions: { type: 'string' },
+        justification: { type: 'string' },
+      },
+      required: ['code', 'justification'],
+    },
+  }
+  const kept = estimatePtcBindingTokens(def, fakeRender, { omitSandbox: false })
+  const stripped = estimatePtcBindingTokens(def, fakeRender, { omitSandbox: true })
+  assert.ok(stripped < kept, `omitSandbox must reduce block size (${stripped} vs ${kept})`)
+  assert.equal(estimatePtcBindingTokens(def, null), estimateToolTokens(def))
 })
