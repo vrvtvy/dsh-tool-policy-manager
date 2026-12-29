@@ -10,7 +10,7 @@ window.__ModuleLoader__.load({
       nav: '工具策略',
       title: '工具策略管理',
       versionTag: '0.1.14',
-      subtitle: '按预设分别管理工具：常驻（直接给模型完整参数）、按需（平时只给一句话目录，模型用 load_tools 按需加载）、关闭（本预设禁用）、全局黑名单（所有预设硬封死）。所有修改先进入草稿，点「保存并应用」后立即生效并长期保存。',
+      subtitle: '按会话模式分别管理工具：常驻（直接给模型完整参数）、按需（平时只给一句话目录，模型用 load_tools 按需加载）、关闭（在当前会话模式禁用）、全局黑名单（所有会话模式硬封死）。所有修改先进入草稿，点「保存并应用」后立即生效并长期保存。',
       guideTitle: '30 秒看懂：常驻 / 按需 / 关闭 / 全局黑名单',
       guideCollapse: '收起说明',
       guideExpand: '展开使用说明',
@@ -19,14 +19,14 @@ window.__ModuleLoader__.load({
       guideOndemandTitle: '按需（懒加载）',
       guideOndemandText: '平时只把「工具名 + 一句话功能」列在 load_tools 工具的目录里（省掉完整参数说明的 token）。模型需要时自己调用 load_tools 加载完整参数，随后就能直接调用该工具。',
       guideClosedTitle: '关闭',
-      guideClosedText: '只在这个预设里彻底隐藏且禁止调用。适合某个预设永远用不到的工具。',
+      guideClosedText: '只在这个会话模式里彻底隐藏且禁止调用。适合某个会话模式永远用不到的工具。',
       guideGlobalTitle: '全局黑名单',
-      guideGlobalText: '在所有预设、所有会话里硬封死，优先级最高（设为常驻或按需也不会放行）。适合任何预设都不用的插件工具。',
+      guideGlobalText: '在所有会话模式、所有会话里硬封死，优先级最高（设为常驻或按需也不会放行）。适合任何会话模式都不用的插件工具。',
       guideWhyName: '为什么按需加载工具叫 load_tools：名字直译就是「加载工具进上下文」，模型一看就明白调用它会获得新工具，而不是只能看一眼列表。',
       guideStepsTitle: '三步上手（以网页工具为例）',
       guideStep1: '① 在下方「工具列表」把 web_search、web_fetch 右侧下拉改为「模式：按需」（也可以点 web 插件分类头上的「整包按需」）。',
       guideStep2: '② 点最上方吸顶栏右侧「保存并应用」。',
-      guideStep3: '③ 到该预设的会话里提一个需要联网查资料的问题。模型会从按需目录认出 web_search，先调 load_tools({ names: ["web_search", "web_fetch"] }) 加载，下一步直接调用 web_search。已加载的工具在本会话内持续有效。',
+      guideStep3: '③ 到该会话模式的会话里提一个需要联网查资料的问题。模型会从按需目录认出 web_search，先调 load_tools({ names: ["web_search", "web_fetch"] }) 加载，下一步直接调用 web_search。已加载的工具在本会话内持续有效。',
       guideBlacklistTip: '全局黑名单在哪操作：在下方工具行点「拉黑」、或在分类头点「整包拉黑」即可加入；点上方「全局黑名单」统计卡（或下方「全局黑名单」标签）集中查看所有已拉黑工具，再用「移出黑名单 / 整包移出黑名单」恢复。全部统计卡点击后都会自动滚动到下方列表。',
       refreshCatalog: '刷新工具目录',
       refreshing: '刷新中…',
@@ -37,14 +37,14 @@ window.__ModuleLoader__.load({
       cleanBadge: '已保存',
       saveOk: '已保存并应用（立即生效，已写入配置长期保存）',
       saveFail: '保存失败：',
-      globalTitle: '全局黑名单（所有预设统一封死）',
-      globalHint: '优先级最高，对所有预设生效。点击某个标签可在下方工具列表中定位查看；点 × 把它移出黑名单。手动填的名字即使暂未加载也会在这里列出。',
+      globalTitle: '全局黑名单（所有会话模式统一封死）',
+      globalHint: '优先级最高，对所有会话模式生效。点击某个标签可在下方工具列表中定位查看；点 × 把它移出黑名单。手动填的名字即使暂未加载也会在这里列出。',
       globalPlaceholder: '输入要全局封禁的工具名（如 dsh_feedback）',
       addBtn: '添加',
       fillDefault: '填入默认 4 项',
       viewInList: '在下方列表查看这 {n} 项 →',
       jumpToList: '跳转到下方列表',
-      presetSelectTitle: '选择要配置的预设（各预设策略互相独立）：',
+      presetSelectTitle: '选择要配置的会话模式（各模式策略互相独立）：',
       clickToFilter: '点击卡片筛选下方列表（自动滚动到工具列表）',
       statAlways: '常驻工具',
       statOndemand: '按需工具',
@@ -53,12 +53,12 @@ window.__ModuleLoader__.load({
       statUnloaded: '工具未启用',
       statOndemandSub: '平时只给一句话目录，模型调 load_tools 加载',
       statAlwaysSub: '模型每轮可见完整参数',
-      statClosedSub: '本预设彻底隐藏并拦截调用',
-      statGlobalSub: '所有预设统一封死',
+      statClosedSub: '在本会话模式彻底隐藏并拦截调用',
+      statGlobalSub: '所有会话模式统一封死',
       statUnloadedSub: '含插件未启用，以及插件已启用但工具未开启的工具',
-      ondemandSummary: '当前预设按需列表：{n} 个工具（模型通过 load_tools 按需加载）',
+      ondemandSummary: '当前会话模式按需列表：{n} 个工具（模型通过 load_tools 按需加载）',
       clearOndemand: '清空按需列表（全部恢复常驻）',
-      catalogTitle: '工具列表（当前预设：{preset}）',
+      catalogTitle: '工具列表（当前会话模式：{preset}）',
       searchPlaceholder: '搜索工具名、描述或包名…',
       viewPlugin: '按插件分类',
       viewFlat: '平铺展示',
@@ -75,7 +75,7 @@ window.__ModuleLoader__.load({
       modeOff: '关闭',
       modeLabelPrefix: '模式：',
       statusGlobal: '全局黑名单',
-      statusClosed: '本预设关闭',
+      statusClosed: '本模式关闭',
       statusOndemand: '按需',
       statusAlways: '常驻',
       statusUnloaded: '插件未启用',
@@ -92,14 +92,14 @@ window.__ModuleLoader__.load({
       hostBoundBadge: '不支持按需懒加载',
       hostBoundCuaLabelNative: '直接可用',
       hostBoundCuaLabelPtc: 'run_code 内 tools.cua 可用',
-      hostBoundCuaNativeTip: '由电脑操作插件直接挂到每个会话自身的工具作用域（Agent 本层），不支持按需懒加载（也不支持本预设关闭或全局拉黑），请直接按原有方式使用。',
+      hostBoundCuaNativeTip: '由电脑操作插件直接挂到每个会话自身的工具作用域（Agent 本层），不支持按需懒加载（也不支持关闭或全局拉黑），请直接按原有方式使用。',
       hostBoundCuaPtcTip: 'PTC 模式下模型直接函数入口只有 run_code，电脑操作在 run_code 程序内使用（tools.cua 或 bridge 连接的 cua）；它挂在会话本层，不支持按需懒加载（也不支持关闭或拉黑）。',
-      ptcPresetNotice: 'PTC 模式说明：模型直接拿到的函数声明只有 run_code。下方其余工具是 run_code 程序内可调用的 tools.* 绑定——对它们设置「按需/关闭/拉黑」会从 tools.* 和 tools:sdk 提示词签名中隐藏（按需工具在 run_code 里用 await tools.load_tools({ names: [...] }) 加载）。cua 等宿主本层注入的工具不支持按需懒加载。',
-      rootAllowBanner: '当前预设启用了原生工具白名单（allow 共 {n} 项）：列表仅显示白名单允许的工具，白名单外的工具在本预设无法通过策略开放（「工具未启用」候选池不混入白名单外工具）。',
-      rootAllowNoLoaderBanner: '当前预设的 root 白名单（allow）未包含 load_tools，模型在本预设无法直接调用按需加载入口。为防止按需工具被折叠后无法加载，本预设已自动忽略「按需」设置（不折叠任何按需工具），并禁用「按需」选项。如需开启按需懒加载，请在预设的 tool-registry-native 配置 allow 中加入 load_tools。',
-      ondemandDisabledByRootTip: '当前预设的 root 白名单未包含 load_tools，不支持按需懒加载',
+      ptcPresetNotice: '程序调用（PTC）会话模式说明：模型直接拿到的函数声明只有 run_code。下方其余工具（含 DSH 0.4.1+ 挂载在会话模式层的 cua / cua_run_code）是 run_code 程序内可调用的 tools.* 绑定——对它们设置「按需/关闭/拉黑」会从 tools.* 和 tools:sdk 提示词签名中隐藏并阻止程序内调用（按需工具在 run_code 里用 await tools.load_tools({ names: [...] }) 加载）。仅保留入口 run_code 不可折叠。',
+      rootAllowBanner: '当前会话模式启用了原生工具白名单（allow 共 {n} 项）：列表仅显示白名单允许的工具，白名单外的工具在本模式无法通过策略开放（「工具未启用」候选池不混入白名单外工具）。',
+      rootAllowNoLoaderBanner: '当前会话模式的 root 白名单（allow）未包含 load_tools，模型在本模式无法直接调用按需加载入口。为防止按需工具被折叠后无法加载，本模式已自动忽略「按需」设置（不折叠任何按需工具），并禁用「按需」选项。如需开启按需懒加载，请在该会话模式的 tool-registry-native 配置 allow 中加入 load_tools。',
+      ondemandDisabledByRootTip: '当前会话模式的 root 白名单未包含 load_tools，不支持按需懒加载',
       emptyRows: '当前筛选条件下没有工具。',
-      footerNote: '说明：「按需」工具一旦在某会话中被模型通过 load_tools 加载，就在该会话剩余时间内保持可用（重启/恢复会话也会根据会话记录自动恢复）。修改只影响对应预设的会话；所有配置优先级为：全局黑名单 > 本预设关闭 > 按需 > 常驻。',
+      footerNote: '说明：「按需」工具一旦在某会话中被模型通过 load_tools 加载，就在该会话剩余时间内保持可用（重启/恢复会话也会根据会话记录自动恢复）。修改只影响对应会话模式的会话；所有配置优先级为：全局黑名单 > 本模式关闭 > 按需 > 常驻。',
       loadedToolsTip: '提示词说明段落也会随工具收起而自动隐藏、随加载恢复。',
       otherToolsPkg: '其他工具',
       allPackages: '全部插件包',
@@ -109,17 +109,21 @@ window.__ModuleLoader__.load({
       resetFiltersTitle: '重置筛选条件：清空搜索词和插件包筛选，切回「全部」标签',
       loadingCatalog: '正在加载工具列表…',
       catalogLoadErr: '加载工具目录失败：',
-      presetIdInfo: '当前预设 ID：{id} · 预设候选工具 {n} 个',
+      presetIdInfo: '当前会话模式 ID：{id} · 候选工具 {n} 个',
       toolCountUnit: '{n} 个工具',
       backTopTitle: '回到设置页顶部',
       backTopText: '↑ 回到顶部',
       pkgChipTip: '插件：{pkg}（点击按该插件筛选，再次点击取消）',
-      blacklistBtnTip: '加入全局黑名单（所有预设封死），点顶部保存后生效',
-      pkgOffTip: '插件已启用，但这个工具未向模型开放（可能是插件自身配置未开启该工具，或当前预设未包含）',
+      blacklistBtnTip: '加入全局黑名单（所有会话模式封死），点顶部保存后生效',
+      pkgOffTip: '插件已启用，但这个工具未向模型开放（可能是插件自身配置未开启该工具，或当前会话模式未包含）',
       pluginOffTip: '插件未启用（未在 Loader 中运行），该工具不会被模型使用',
       pkgHeaderOffTip: '该插件未启用（Loader 中未运行），这里的工具不会被模型使用',
       statusPluginOn: '插件已启用',
-      bulkCloseTip: '把本分类工具设为关闭（本预设彻底隐藏）',
+      bulkCloseTip: '把本分类工具设为关闭（在本会话模式彻底隐藏）',
+      modeNameAgent: '智能体模式',
+      modeNameStandard: '传统模式',
+      modeNameChat: '聊天模式',
+      modeNameMinimal: '极简模式',
       bulkOndemandTip: '把本分类工具设为按需（模型用 load_tools 按需加载）',
       bulkAlwaysTip: '把本分类工具恢复为常驻（自动跳过 run_code）',
       bulkBlacklistTip: '把本分类所有工具加入全局黑名单（自动跳过 run_code）',
@@ -148,7 +152,7 @@ window.__ModuleLoader__.load({
       nav: 'Tool Policy',
       title: 'Tool Policy',
       versionTag: '0.1.14',
-      subtitle: 'Manage tools per preset: Always-on (full schemas sent every turn), On-demand (only a one-line catalog until the model loads them via load_tools), Off (disabled in this preset), and Global blacklist (hard-blocked in every preset). Edits are kept as a draft until you click Save & Apply.',
+      subtitle: 'Manage tools per session mode: Always-on (full schemas sent every turn), On-demand (only a one-line catalog until the model loads them via load_tools), Off (disabled in this session mode), and Global blacklist (hard-blocked in every session mode). Edits are kept as a draft until you click Save & Apply.',
       guideTitle: '30-second guide: Always-on / On-demand / Off / Global blacklist',
       guideCollapse: 'Hide guide',
       guideExpand: 'Show guide',
@@ -157,14 +161,14 @@ window.__ModuleLoader__.load({
       guideOndemandTitle: 'On-demand (lazy-loaded)',
       guideOndemandText: 'Only "tool name + one-line summary" is listed in the load_tools catalog (saving schema tokens). When needed, the model calls load_tools to load full schemas and then calls the tool directly.',
       guideClosedTitle: 'Off',
-      guideClosedText: 'Completely hidden and blocked in this preset only. Best for tools a preset never needs.',
+      guideClosedText: 'Completely hidden and blocked in this session mode only. Best for tools a session mode never needs.',
       guideGlobalTitle: 'Global blacklist',
-      guideGlobalText: 'Hard-blocked across all presets and sessions with top priority (cannot be re-enabled as Always-on or On-demand). Best for plugin tools you never want to expose.',
+      guideGlobalText: 'Hard-blocked across all session modes and sessions with top priority (cannot be re-enabled as Always-on or On-demand). Best for plugin tools you never want to expose.',
       guideWhyName: 'Why the loader tool is named load_tools: the name literally says "load tools into context", making it obvious to the model that calling it unlocks tools rather than just listing them.',
       guideStepsTitle: 'Three steps to get started (web tools example)',
       guideStep1: '1. In the Tool List below, switch the dropdown on web_search and web_fetch to "Mode: On-demand" (or click "Set package on-demand" on the web plugin category header).',
       guideStep2: '2. Click "Save & Apply" in the sticky bar at the top.',
-      guideStep3: '3. Ask a web-research question in a session on this preset. The model recognizes web_search from the on-demand catalog, calls load_tools({ names: ["web_search", "web_fetch"] }) first, then calls web_search directly. Loaded tools stay available for the rest of that session.',
+      guideStep3: '3. Ask a web-research question in a session using this session mode. The model recognizes web_search from the on-demand catalog, calls load_tools({ names: ["web_search", "web_fetch"] }) first, then calls web_search directly. Loaded tools stay available for the rest of that session.',
       guideBlacklistTip: 'Where to manage the global blacklist: click "Blacklist" on any tool row or on a category header; click the "Global blacklist" stat card above (or the filter tab below) to view all blacklisted tools and restore them with "Unblock / Unblock package". Every stat card scrolls to the list automatically.',
       refreshCatalog: 'Refresh tools',
       refreshing: 'Refreshing…',
@@ -175,14 +179,14 @@ window.__ModuleLoader__.load({
       cleanBadge: 'Saved',
       saveOk: 'Saved & applied (takes effect immediately and persisted)',
       saveFail: 'Save failed: ',
-      globalTitle: 'Global blacklist (all presets)',
-      globalHint: 'Highest priority across all presets.',
+      globalTitle: 'Global blacklist (all session modes)',
+      globalHint: 'Highest priority across all session modes.',
       globalPlaceholder: 'Enter a tool name to ban globally',
       addBtn: 'Add',
       fillDefault: 'Fill defaults',
       viewInList: 'View {n} item(s) below →',
       jumpToList: 'Jump to list',
-      presetSelectTitle: 'Choose a preset to configure (each preset is independent):',
+      presetSelectTitle: 'Choose a session mode to configure (each mode is independent):',
       clickToFilter: 'Click a card to filter the list below (auto-scrolls to tool list)',
       statAlways: 'Always-on',
       statOndemand: 'On-demand',
@@ -191,12 +195,12 @@ window.__ModuleLoader__.load({
       statUnloaded: 'Not enabled',
       statOndemandSub: 'One-line catalog only until model calls load_tools',
       statAlwaysSub: 'Full schemas visible to the model every turn',
-      statClosedSub: 'Hidden and blocked in this preset',
-      statGlobalSub: 'Blocked uniformly in all presets',
-      statUnloadedSub: 'Tools from inactive plugins or not enabled by plugin settings / preset',
-      ondemandSummary: 'Current preset on-demand list: {n} tools (model loads them via load_tools)',
+      statClosedSub: 'Hidden and blocked in this session mode',
+      statGlobalSub: 'Blocked uniformly in all session modes',
+      statUnloadedSub: 'Tools from inactive plugins or not enabled by plugin settings / session mode',
+      ondemandSummary: 'Current session mode on-demand list: {n} tools (model loads them via load_tools)',
       clearOndemand: 'Clear on-demand list (restore all to Always-on)',
-      catalogTitle: 'Tool List (Preset: {preset})',
+      catalogTitle: 'Tool List (Session mode: {preset})',
       searchPlaceholder: 'Search tool name, description or plugin…',
       viewPlugin: 'By plugin',
       viewFlat: 'Flat view',
@@ -213,7 +217,7 @@ window.__ModuleLoader__.load({
       modeOff: 'Off',
       modeLabelPrefix: 'Mode: ',
       statusGlobal: 'Global blacklist',
-      statusClosed: 'Off in preset',
+      statusClosed: 'Off in mode',
       statusOndemand: 'On-demand',
       statusAlways: 'Always-on',
       statusUnloaded: 'Plugin inactive',
@@ -230,14 +234,14 @@ window.__ModuleLoader__.load({
       hostBoundBadge: 'Lazy load not supported',
       hostBoundCuaLabelNative: 'Always available',
       hostBoundCuaLabelPtc: 'tools.cua inside run_code',
-      hostBoundCuaNativeTip: 'Registered by the computer-use plugin into each Agent\'s own scope layer. On-demand lazy loading is not supported (nor Preset Off or Global Blacklist); use it directly as before.',
-      hostBoundCuaPtcTip: 'In PTC mode the only direct model entry is run_code; computer use runs inside run_code (tools.cua or bridge cua) and lives in the Agent\'s own layer, so on-demand lazy loading is not supported.',
-      ptcPresetNotice: 'PTC mode: the model\'s only direct function declaration is run_code. Other rows below are tools.* bindings callable inside run_code programs — setting On-demand / Off / Blacklist hides them from tools.* and tools:sdk (load on-demand tools inside run_code via await tools.load_tools({ names: [...] })). Host-injected own-layer tools such as cua cannot be folded.',
-      rootAllowBanner: 'This preset has a native root allow whitelist ({n} entries): only whitelisted tools are listed and tools outside the whitelist cannot be enabled by policy here.',
-      rootAllowNoLoaderBanner: 'This preset\'s root allow list does not include load_tools, so the model cannot call the lazy loader here. To prevent tools from being hidden behind an unreachable loader, On-demand settings are ignored for this preset (no on-demand tools are hidden) and the On-demand option is disabled. Add load_tools to tool-registry-native allow to enable lazy loading.',
-      ondemandDisabledByRootTip: 'On-demand lazy loading is disabled because load_tools is not in this preset\'s root allow list',
+      hostBoundCuaNativeTip: 'Registered by the computer-use plugin into each Agent\'s own scope layer. On-demand lazy loading is not supported (nor Off or Global Blacklist); use it directly as before.',
+      hostBoundCuaPtcTip: 'In PTC (Agent Mode / program tool calling) the only direct model entry is run_code; computer use runs inside run_code (tools.cua or bridge cua) and lives in the Agent\'s own layer, so on-demand lazy loading is not supported.',
+      ptcPresetNotice: 'PTC (programmatic tool calling) session mode: the model\'s only direct function declaration is run_code. Other rows below (including cua / cua_run_code mounted on the session mode layer in DSH 0.4.1+) are tools.* bindings callable inside run_code — setting On-demand / Off / Blacklist hides them from tools.* and tools:sdk and blocks program calls (load on-demand tools via await tools.load_tools({ names: [...] })). Only the reserved run_code entry cannot be folded.',
+      rootAllowBanner: 'This session mode has a native root allow whitelist ({n} entries): only whitelisted tools are listed and tools outside the whitelist cannot be enabled by policy here.',
+      rootAllowNoLoaderBanner: 'This session mode\'s root allow list does not include load_tools, so the model cannot call the lazy loader here. To prevent tools from being hidden behind an unreachable loader, On-demand settings are ignored for this mode (no on-demand tools are hidden) and the On-demand option is disabled. Add load_tools to tool-registry-native allow to enable lazy loading.',
+      ondemandDisabledByRootTip: 'On-demand lazy loading is disabled because load_tools is not in this session mode\'s root allow list',
       emptyRows: 'No tools match the current filters.',
-      footerNote: 'Note: once an "On-demand" tool is loaded via load_tools in a session, it stays available for the rest of that session (also restored on restart/resume from the session log). Priority: Global blacklist > Preset Off > On-demand > Always-on.',
+      footerNote: 'Note: once an "On-demand" tool is loaded via load_tools in a session, it stays available for the rest of that session (also restored on restart/resume from the session log). Priority: Global blacklist > Off in mode > On-demand > Always-on.',
       loadedToolsTip: 'Prompt guidance sections are hidden when tools are folded and restored when loaded.',
       otherToolsPkg: 'Other tools',
       allPackages: 'All plugins',
@@ -247,17 +251,21 @@ window.__ModuleLoader__.load({
       resetFiltersTitle: 'Reset filters: clear search and plugin filter and switch to "All"',
       loadingCatalog: 'Loading tools…',
       catalogLoadErr: 'Failed to load tool catalog: ',
-      presetIdInfo: 'Preset ID: {id} · {n} candidate tools',
+      presetIdInfo: 'Session mode ID: {id} · {n} candidate tools',
       toolCountUnit: '{n} tools',
       backTopTitle: 'Back to top',
       backTopText: '↑ Top',
       pkgChipTip: 'Plugin: {pkg} (click to filter by this plugin, click again to clear)',
-      blacklistBtnTip: 'Add to global blacklist (all presets); click Save & Apply to take effect',
-      pkgOffTip: 'Plugin is enabled, but this tool is not exposed to the model (may be off in plugin settings or not included by this preset)',
+      blacklistBtnTip: 'Add to global blacklist (all session modes); click Save & Apply to take effect',
+      pkgOffTip: 'Plugin is enabled, but this tool is not exposed to the model (may be off in plugin settings or not included by this session mode)',
       pluginOffTip: 'Plugin is not active (not running in loader); this tool is not available to the model',
       pkgHeaderOffTip: 'Plugin is not active (not running in loader); tools here are not used by the model',
       statusPluginOn: 'Plugin enabled',
-      bulkCloseTip: 'Set tools in this category to Off (hidden in this preset)',
+      bulkCloseTip: 'Set tools in this category to Off (hidden in this session mode)',
+      modeNameAgent: 'Agent Mode',
+      modeNameStandard: 'Legacy mode',
+      modeNameChat: 'Chat mode',
+      modeNameMinimal: 'Minimal mode',
       bulkOndemandTip: 'Set tools in this category to On-demand (model loads via load_tools)',
       bulkAlwaysTip: 'Restore tools in this category to Always-on (skips run_code)',
       bulkBlacklistTip: 'Add all tools in this category to global blacklist (skips run_code)',
@@ -287,7 +295,15 @@ window.__ModuleLoader__.load({
     const OTHER_PKG = '__other_tools__'
     const GUIDE_COLLAPSED_KEY = 'dsh-tool-policy:guide-collapsed'
     const NON_RESTRICTABLE_NAMES = new Set(['run_code', 'cua', 'cua_run_code'])
-    const cleanRestrictableNames = (value) => normalizeStrings(value).filter((n) => !NON_RESTRICTABLE_NAMES.has(n))
+    // Matches host dsh-client-ui-agent-preset presetDisplayText(): built-in presets publish no
+    // config.name, so their label comes from the dictionary (ptc -> 智能体模式 / Agent Mode, etc.).
+    const BUILT_IN_MODE_NAME_KEYS = { ptc: 'modeNameAgent', standard: 'modeNameStandard', chat: 'modeNameChat', minimal: 'modeNameMinimal' }
+    function presetDisplayName(p, t) {
+      if (p && typeof p.name === 'string' && p.name.trim()) return p.name
+      const key = p?.id ? BUILT_IN_MODE_NAME_KEYS[p.id] : undefined
+      return key ? t(key) : (p?.id || '')
+    }
+    const cleanRestrictableNames = (value, nrSet = NON_RESTRICTABLE_NAMES) => normalizeStrings(value).filter((n) => !nrSet.has(n))
     const CJK_RE = /[\u3400-\u9fff]/
     const hasCJK = (s) => CJK_RE.test(String(s || ''))
 
@@ -388,37 +404,37 @@ window.__ModuleLoader__.load({
      * Flat per-preset policy { ondemand, disabled } with legacy group migration.
      * poolNames (optional) expands legacy patterns so nothing configured is lost.
      */
-    function normalizePresetClient(raw, poolNames = []) {
+    function normalizePresetClient(raw, poolNames = [], nrSet = NON_RESTRICTABLE_NAMES) {
       if (!raw || typeof raw !== 'object') return { ondemand: [], disabled: [] }
-      const disabled = new Set(cleanRestrictableNames(raw.disabled))
-      const ondemand = new Set(cleanRestrictableNames(raw.ondemand))
+      const disabled = new Set(cleanRestrictableNames(raw.disabled, nrSet))
+      const ondemand = new Set(cleanRestrictableNames(raw.ondemand, nrSet))
       if (Array.isArray(raw.groups)) {
         for (const g of raw.groups) {
           if (!g || typeof g !== 'object') continue
           const loading = g.loading === 'off' ? 'off' : (g.loading === 'always' ? 'always' : 'ondemand')
-          const members = new Set(cleanRestrictableNames(g.tools))
+          const members = new Set(cleanRestrictableNames(g.tools, nrSet))
           if (Array.isArray(g.patterns) && poolNames.length > 0) {
-            for (const n of poolNames) if (!NON_RESTRICTABLE_NAMES.has(n) && matchesAny(n, g.patterns)) members.add(n)
+            for (const n of poolNames) if (!nrSet.has(n) && matchesAny(n, g.patterns)) members.add(n)
           }
           for (const m of members) {
-            if (NON_RESTRICTABLE_NAMES.has(m)) continue
+            if (nrSet.has(m)) continue
             if (loading === 'off') { disabled.add(m); ondemand.delete(m) }
             else if (loading === 'ondemand') { if (!disabled.has(m)) ondemand.add(m) }
             else ondemand.delete(m)
           }
-          for (const m of cleanRestrictableNames(g.disabled)) { disabled.add(m); ondemand.delete(m) }
+          for (const m of cleanRestrictableNames(g.disabled, nrSet)) { disabled.add(m); ondemand.delete(m) }
         }
       }
-      for (const n of NON_RESTRICTABLE_NAMES) { disabled.delete(n); ondemand.delete(n) }
+      for (const n of nrSet) { disabled.delete(n); ondemand.delete(n) }
       for (const d of disabled) ondemand.delete(d)
       return { ondemand: [...ondemand].sort(), disabled: [...disabled].sort() }
     }
 
-    function cleanPresetsForSave(presetsDraft, poolByPreset = {}) {
+    function cleanPresetsForSave(presetsDraft, poolByPreset = {}, nrSet = NON_RESTRICTABLE_NAMES) {
       const out = {}
       for (const [pid, raw] of Object.entries(presetsDraft || {})) {
         if (!raw || typeof raw !== 'object') continue
-        const n = normalizePresetClient(raw, poolByPreset[pid] || [])
+        const n = normalizePresetClient(raw, poolByPreset[pid] || [], nrSet)
         if (n.ondemand.length === 0 && n.disabled.length === 0) continue
         const item = {}
         if (n.ondemand.length > 0) item.ondemand = n.ondemand
@@ -428,10 +444,10 @@ window.__ModuleLoader__.load({
       return out
     }
 
-    function stableServerSnapshot(value, poolByPreset = {}) {
+    function stableServerSnapshot(value, poolByPreset = {}, nrSet = NON_RESTRICTABLE_NAMES) {
       return JSON.stringify({
-        deny: cleanRestrictableNames(value?.deny),
-        presets: cleanPresetsForSave(value?.presets || {}, poolByPreset),
+        deny: cleanRestrictableNames(value?.deny, nrSet),
+        presets: cleanPresetsForSave(value?.presets || {}, poolByPreset, nrSet),
       })
     }
 
@@ -519,8 +535,10 @@ window.__ModuleLoader__.load({
         return map
       }, [catalog])
 
-      const serverKey = stableServerSnapshot(serverVal, poolByPreset)
-      const [draftDeny, setDraftDeny] = React.useState(() => cleanRestrictableNames(serverVal.deny))
+      const cuaRestrictable = catalog?.cuaRestrictable === true
+      const nrSet = React.useMemo(() => (cuaRestrictable ? new Set(['run_code']) : NON_RESTRICTABLE_NAMES), [cuaRestrictable])
+      const serverKey = stableServerSnapshot(serverVal, poolByPreset, nrSet)
+      const [draftDeny, setDraftDeny] = React.useState(() => cleanRestrictableNames(serverVal.deny, nrSet))
       const [draftPresets, setDraftPresets] = React.useState(() => {
         const raw = serverVal.presets && typeof serverVal.presets === 'object' ? JSON.parse(JSON.stringify(serverVal.presets)) : {}
         return raw
@@ -647,15 +665,15 @@ window.__ModuleLoader__.load({
       }
 
       const currentDraftKey = JSON.stringify({
-        deny: normalizeStrings(draftDeny),
-        presets: cleanPresetsForSave(draftPresets, poolByPreset),
+        deny: cleanRestrictableNames(draftDeny, nrSet),
+        presets: cleanPresetsForSave(draftPresets, poolByPreset, nrSet),
       })
       const isDirty = currentDraftKey !== serverKey
 
       const updatePresetDraft = (pid, updater) => {
         if (!pid) return
         setDraftPresets((prev) => {
-          const cur = prev[pid] ? normalizePresetClient(prev[pid], poolByPreset[pid] || []) : { ondemand: [], disabled: [] }
+          const cur = prev[pid] ? normalizePresetClient(prev[pid], poolByPreset[pid] || [], nrSet) : { ondemand: [], disabled: [] }
           return { ...prev, [pid]: updater(cur) }
         })
       }
@@ -663,8 +681,8 @@ window.__ModuleLoader__.load({
       const onSave = async () => {
         setSaving(true)
         try {
-          const cleanDeny = normalizeStrings(draftDeny)
-          const cleanPresets = cleanPresetsForSave(draftPresets, poolByPreset)
+          const cleanDeny = cleanRestrictableNames(draftDeny, nrSet)
+          const cleanPresets = cleanPresetsForSave(draftPresets, poolByPreset, nrSet)
           const ops = [
             { op: 'set', path: ['deny'], value: cleanDeny },
             { op: 'set', path: ['presets'], value: cleanPresets },
@@ -712,7 +730,11 @@ window.__ModuleLoader__.load({
       }
 
       const presetsList = catalog?.presets || []
-      const presetNames = catalog?.presetNames || {}
+      const presetNames = React.useMemo(() => {
+        const map = {}
+        for (const p of presetsList) map[p.id] = presetDisplayName(p, t)
+        return map
+      }, [presetsList, isZh])
       const presetId = activePresetId || presetsList[0]?.id || ''
       const isPtcRoot = catalog?.presetRootKinds?.[presetId] === 'ptc'
       const rawRootAllow = catalog?.presetRootAllows?.[presetId]
@@ -723,8 +745,8 @@ window.__ModuleLoader__.load({
       const poolNames = React.useMemo(() => presetRawTools.map((r) => r.name), [presetRawTools])
 
       const policy = React.useMemo(
-        () => normalizePresetClient(draftPresets[presetId], poolNames),
-        [draftPresets, presetId, poolNames],
+        () => normalizePresetClient(draftPresets[presetId], poolNames, nrSet),
+        [draftPresets, presetId, poolNames, nrSet],
       )
       const presetContextLabel = presetNames[presetId] && presetNames[presetId] !== presetId
         ? `${presetNames[presetId]} (${presetId})`
@@ -813,7 +835,7 @@ window.__ModuleLoader__.load({
       }, [allRows, statusTab, pkgFilter, query, globalDenySet, disabledSet, ondemandSet, catalog])
 
       const setToolMode = (toolName, nextMode) => {
-        if (!toolName || NON_RESTRICTABLE_NAMES.has(toolName)) return
+        if (!toolName || nrSet.has(toolName)) return
         updatePresetDraft(presetId, (p) => {
           const od = new Set(p.ondemand)
           const dis = new Set(p.disabled)
@@ -828,7 +850,7 @@ window.__ModuleLoader__.load({
       const onPkgBulk = (rows, mode) => {
         const targets = mode === 'unblacklist'
           ? [...new Set(rows.map((r) => r.name).filter(Boolean))]
-          : [...new Set(rows.map((r) => r.name).filter((n) => !NON_RESTRICTABLE_NAMES.has(n)))]
+          : [...new Set(rows.map((r) => r.name).filter((n) => !nrSet.has(n)))]
         if (mode === 'blacklist') {
           addToGlobalDenyNames(targets)
           return
@@ -862,7 +884,7 @@ window.__ModuleLoader__.load({
       const removeFromGlobalDeny = (toolName) => setDraftDeny(draftDeny.filter((n) => n !== toolName))
 
       function addToGlobalDenyNames(names) {
-        const clean = [...new Set((names || []).map((n) => String(n ?? '').trim()).filter((n) => n && !NON_RESTRICTABLE_NAMES.has(n)))]
+        const clean = [...new Set((names || []).map((n) => String(n ?? '').trim()).filter((n) => n && !nrSet.has(n)))]
         const fresh = clean.filter((n) => !globalDenySet.has(n))
         if (fresh.length === 0) {
           setNotice({ kind: 'ok', text: clean.length === 0 ? t('blacklistEmpty') : t('blacklistAlready') })
@@ -965,7 +987,7 @@ window.__ModuleLoader__.load({
 
       const renderToolRow = (row) => {
         const isRunCode = row.name === 'run_code'
-        const isHostBound = isRunCode || NON_RESTRICTABLE_NAMES.has(row.name) || row.nonRestrictable === true
+        const isHostBound = isRunCode || nrSet.has(row.name) || row.nonRestrictable === true
         const cat = rowCats(row)
         const isGlobal = cat === 'global'
         const modeValue = cat === 'disabled' ? 'disabled' : (cat === 'ondemand' ? 'ondemand' : 'always')
@@ -1172,15 +1194,16 @@ window.__ModuleLoader__.load({
             presetsList.map((p) => {
               const isActive = p.id === presetId
               const rawC = draftPresets[p.id]
-              const normC = rawC ? normalizePresetClient(rawC, poolByPreset[p.id] || []) : null
+              const normC = rawC ? normalizePresetClient(rawC, poolByPreset[p.id] || [], nrSet) : null
               const custom = Boolean(normC && (normC.ondemand.length > 0 || normC.disabled.length > 0))
               return h('button', {
                 key: p.id,
                 type: 'button',
                 'data-preset-id': p.id,
+                title: `${presetDisplayName(p, t)} (${p.id})${p.description ? ` · ${p.description}` : ''}`,
                 style: { ...styles.tab, padding: '7px 13px', fontSize: 12.5, ...(isActive ? styles.tabActive : null) },
                 onClick: () => { setActivePresetId(p.id); setQuery(''); setPkgFilter('all'); setStatusTab('all') },
-              }, `${p.name || p.id}${custom ? ' ●' : ''}`)
+              }, `${presetDisplayName(p, t)}${custom ? ' ●' : ''}`)
             }),
           ),
           presetId ? h('div', { style: { fontSize: 11.5, color: 'var(--dsw-alias-label-secondary)' } }, t('presetIdInfo', { id: presetId, n: presetRawTools.length })) : null,

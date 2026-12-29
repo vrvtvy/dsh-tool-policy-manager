@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ## [0.1.14] - 2026-12-29
 
+### 兼容性适配 / Compatibility
+
+- 适配 **DSH `0.4.1-alpha.1`**（保留对 `0.4.0` 旧模型的运行时兼容，`engines.dsh` 维持 `^0.4.0-alpha.1`，同时放行 `0.4.0` 与 `0.4.1-alpha.1`）：
+  - **CUA 按预设 `tool-cua` 挂载**：DSH 0.4.1 起原生 CUA 工具改由预设内的 `@deepseek-ai/dsh-tool-cua`（`ctx.cuaTools.mount(scope, exposedTool)`）挂到**预设层**。目录与策略池改为直接读取预设自身作用域层（own layer）实际挂载的 `cua` / `cua_run_code` 真实定义，不再依赖全局 `agentPreset` 配置猜测：预设未声明 `tool-cua`（如默认未加该行的自定义预设）时不误显示 CUA；声明了 `exposedTool: cua` / `cua_run_code` 或受提供方 `agentPreset: false` 覆盖时显示对应真实工具与实时 schema，并继续遵守原生 `allow` 白名单。
+  - **CUA 支持完整策略管控**：0.4.1 预设层 CUA 对 Agent 属于继承工具，宿主 `tools.restrict()` 可正常折叠。新增 `cuaRestrictable` 运行时能力探测（检测 `cuaTools` 服务或 `dsh-tool-cua` 包）：开启后 `cua` 与 `cua_run_code` 支持「常驻 / 按需懒加载 / 本预设关闭 / 全局黑名单」，与 `tools:sdk` 声明、原生工具列表、程序内调用解析（`binding`）和 `guard` 同步生效；当某预设暴露的全部 CUA 工具当前被隐藏时，一并遮蔽其系统提示词段落 `computer-use:dsh-cua`，解锁后自动恢复。`foldExposureFromEvents` 支持持久解锁 CUA，不再在乐观窗口到期后反弹。旧 `0.4.0` 宿主自动保持 CUA 不可折叠的兼容行为。
+  - 内置 `cua-raw-schemas.json` 按 DSH `0.4.1-alpha.1` 的 `dsh-cua` `requestSchema` 复核生成（与原内容一致）。
+- 会话模式名称与文案对齐 DSH `0.4.1` 新会话模式体系：界面文案由旧「按预设配置 / 标准 / 创造」表述更新为「会话模式」描述；插件市场与清单简介（`locale/zh.json`、`locale/en.json`、`package.json` `description`）同步改为「按会话模式管理工具开放方式」表述；模式选择标签与标题按官方 `presetDisplayText` 规则显示名称——内置 `ptc` 显示「智能体模式」（英文 `Agent Mode`）、`standard` 显示「传统模式」(`Legacy mode`)、`chat` 显示「聊天模式」(`Chat mode`)、`minimal` 显示「极简模式」(`Minimal mode`)，自定义预设优先使用声明的 `name`（如「智能体精简模式」），并保留悬停与下方模式 ID 提示。
+
 ### 修复 / Fixes
 
 - 修正 PTC 根预设（`ptc`、自定义 `ptc-clean` 等模型原生工具列表只有 `run_code` 的预设）下「当前常驻 / 合计 Token」估算口径错误的问题：

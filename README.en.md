@@ -1,8 +1,8 @@
 # Tool Policy Manager (`dsh-tool-policy-manager`)
 
-This plugin lets [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH) inject tools for the model on demand to save tokens. Each tool has four states: Always-on, On-demand (lazy-loaded), Off, and Blacklist, configured per preset.
+This plugin lets [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH) inject tools for the model on demand to save tokens. Each tool has four states: Always-on, On-demand (lazy-loaded), Off, and Blacklist, configured per session mode (agent preset).
 
-For tools injected by unruly plugins (plugins that are useful in themselves, but inject unrelated tools and cannot be turned off in the plugin's own settings page), just pull them into the global blacklist so they are never injected in any preset again.
+For tools injected by unruly plugins (plugins that are useful in themselves, but inject unrelated tools and cannot be turned off in the plugin's own settings page), just pull them into the global blacklist so they are never injected in any session mode again.
 
 - npm package: `dsh-tool-policy-manager`
 - 中文说明：[README.md](README.md)
@@ -10,16 +10,16 @@ For tools injected by unruly plugins (plugins that are useful in themselves, but
 
 ## Modes
 
-Each tool belongs to one state per preset, independent across presets:
+Each tool belongs to one state per session mode, independent across modes:
 
 | Mode | What the model gets | Best for |
 | --- | --- | --- |
 | **Always-on** (default) | Full description and parameter schema on every turn, directly callable | High-frequency tools |
 | **On-demand** (lazy-loaded) | Hidden from the tool list; listed by plugin in `load_tools` with a short summary. The model calls `load_tools({ names: [...] })` to load full schemas, then calls the tool normally | Occasional tools with large schemas |
-| **Off** | Hidden and blocked in this preset only | Tools a preset never needs |
-| **Global blacklist** | Blocked across all presets and sessions, highest priority | Tools you never want any preset to use |
+| **Off** | Hidden and blocked in this session mode only | Tools a session mode never needs |
+| **Global blacklist** | Blocked across all session modes and sessions, highest priority | Tools you never want any session mode to use |
 
-Priority order: **Global blacklist > Preset Off > On-demand > Always-on**. `run_code` (PTC entry) is reserved by the framework and never masked by policy.
+Priority order: **Global blacklist > Off in mode > On-demand > Always-on**. `run_code` (PTC entry) is reserved by the framework and never masked by policy. On DSH 0.4.1+, `cua` / `cua_run_code` are mounted on each session mode's scope layer and support all four states like other `tools.*` bindings (on legacy 0.4.0 they automatically fall back to non-foldable handling).
 
 ## How `load_tools` works
 
@@ -35,9 +35,9 @@ Priority order: **Global blacklist > Preset Off > On-demand > Always-on**. `run_
 
   ![Sticky save bar and guide](docs/assets/01-overview-guide.png)
 
-- **Preset selector and clickable stat cards**: click a card to filter and scroll to matching tools.
+- **Session mode selector and clickable stat cards**: click a card to filter and scroll to matching tools.
 
-  ![Preset selector and stat cards](docs/assets/02-preset-stats.png)
+  ![Session mode selector and stat cards](docs/assets/02-preset-stats.png)
 
 - **Tool list grouped by plugin package**: localized plugin names and descriptions, per-tool and per-package token estimates, package enablement badges and bulk actions.
 
@@ -54,7 +54,7 @@ dsh plugin add dsh-tool-policy-manager
 pnpm may ignore releases younger than 24 hours; pin the version when trying a brand-new release immediately:
 
 ```sh
-dsh plugin add dsh-tool-policy-manager@0.1.13
+dsh plugin add dsh-tool-policy-manager@0.1.14
 ```
 
 From GitHub Release: download `dsh-tool-policy-manager-<version>.tgz` from the release assets and install it via `dsh plugin add <path-to-tgz>`.
@@ -62,7 +62,7 @@ From GitHub Release: download `dsh-tool-policy-manager-<version>.tgz` from the r
 ## Usage
 
 1. Open **Settings → Tool Policy** (or **Plugins → package details → Config**).
-2. Pick a preset tab and manage tools via row dropdowns (**Always-on / On-demand / Off**), **Blacklist** buttons, or package-level bulk buttons. Click stat cards to filter and scroll straight to the list. The collapsible usage guide remembers whether you collapsed it, even across DSH restarts.
+2. Pick a session mode tab (built-in labels match the official DSH picker on DSH 0.4.1+: `ptc` shows as **Agent Mode / 智能体模式**, `standard` as **Legacy mode / 传统模式**, `chat` as **Chat mode / 聊天模式**, `minimal` as **Minimal mode / 极简模式** which official DSH marks `availability: hidden`; custom modes keep their declared names such as `ptc-clean`, with the exact ID shown below the tabs) and manage tools via row dropdowns (**Always-on / On-demand / Off**), **Blacklist** buttons, or package-level bulk buttons. Click stat cards to filter and scroll straight to the list. The collapsible usage guide remembers whether you collapsed it, even across DSH restarts.
 3. Click **Save & Apply** in the sticky bar. Changes apply immediately to current and future sessions and persist to the profile (`cordis.patch.yml`) without restarting DSH.
 4. The **Saved / Unsaved changes** badge reflects local draft vs local saved config only — nothing is synced remotely.
 

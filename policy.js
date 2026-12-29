@@ -2,21 +2,92 @@ export const TOOL_LOADER_NAME = 'load_tools'
 export const LEGACY_TOOL_LIST_NAME = 'tool_list'
 
 export const CUA_PACKAGE_NAME = '@deepseek-ai/dsh-cua'
+export const CUA_TOOL_PACKAGE_NAME = '@deepseek-ai/dsh-tool-cua'
 export const CUA_RAW_TOOL_NAME = 'cua'
 export const CUA_PROGRAM_TOOL_NAME = 'cua_run_code'
+
+export const CUA_PROMPT_SECTION_NAME = 'computer-use:dsh-cua'
 
 /**
  * Names that agent-scoped tools.restrict() cannot fold:
  * - run_code: reserved PTC program entry (restrict explicitly rejects it).
- * - cua / cua_run_code: dsh-cua registers them into createScope(agent.ctx, agent), the Agent's
- *   OWN scope layer. dsh-tools exempts own-layer registrations and inclusions from restrict()
- *   (visible() adds own candidates without checking admits(); getRegistration() returns own first).
+ * - cua / cua_run_code on DSH <= 0.4.0: legacy dsh-cua registered them into Agent own scope layer,
+ *   which restrict() exempts. Since DSH 0.4.1 (dsh-tool-cua / cuaTools.mount) they are mounted on
+ *   the PRESET layer as inherited tools, so restrict() folds them normally (cuaRestrictable = true).
  */
 export const NON_RESTRICTABLE_TOOL_NAMES = new Set(['run_code', CUA_RAW_TOOL_NAME, CUA_PROGRAM_TOOL_NAME])
+export const BASE_NON_RESTRICTABLE_TOOL_NAMES = new Set(['run_code'])
 export const CUA_HOST_TOOL_NAMES = new Set([CUA_RAW_TOOL_NAME, CUA_PROGRAM_TOOL_NAME])
 
-export function isRestrictableTool(name) {
-  return Boolean(name) && !NON_RESTRICTABLE_TOOL_NAMES.has(name)
+export function isRestrictableTool(name, cuaRestrictable = false) {
+  if (!name || name === 'run_code') return false
+  if (CUA_HOST_TOOL_NAMES.has(name)) return Boolean(cuaRestrictable)
+  return true
+}
+
+/**
+ * Extract per-preset `tool-cua` declaration ({ configured, exposedTool }) from preset plugin YAML
+ * rows (DSH >= 0.4.1). Skips disabled rows; respects row-level `exposedTool` (default cua_run_code).
+ */
+export function extractToolCuaRow(plugins) {
+  if (!Array.isArray(plugins)) return { configured: false, exposedTool: null }
+  for (const row of plugins) {
+    if (!row || typeof row !== 'object' || row.disabled === true || row.disabled === 'true') continue
+    const modName = String(row.name ?? '')
+    if (modName === CUA_TOOL_PACKAGE_NAME || modName.endsWith('/' + CUA_TOOL_PACKAGE_NAME)) {
+      return {
+        configured: true,
+        exposedTool: row.config?.exposedTool === CUA_RAW_TOOL_NAME ? CUA_RAW_TOOL_NAME : CUA_PROGRAM_TOOL_NAME,
+      }
+    }
+    if (Array.isArray(row.config)) {
+      const nested = extractToolCuaRow(row.config)
+      if (nested.configured) return nested
+    }
+    if (row.config && Array.isArray(row.config.plugins)) {
+      const nested = extractToolCuaRow(row.config.plugins)
+      if (nested.configured) return nested
+    }
+  }
+  return { configured: false, exposedTool: null }
+}
+
+/**
+ * Pure picker: find CUA definitions offered by a preset's OWN tool layer (registrations plus
+ * direct inclusions on that layer). Does not consult parent/ancestor layers, so presets that
+ * omit `tool-cua` never inherit a phantom CUA entry from a broader scope.
+ */
+export function pickOwnLayerCuaDefs(ownLayer, scopeKey = undefined) {
+  const out = []
+  if (!ownLayer || typeof ownLayer !== 'object') return out
+  for (const name of [CUA_RAW_TOOL_NAME, CUA_PROGRAM_TOOL_NAME]) {
+    let found = null
+    if (typeof ownLayer.candidate === 'function') {
+      try {
+        const cand = ownLayer.candidate(name, scopeKey)
+        if (cand && typeof cand.name === 'string' && !Array.isArray(cand.definitions)) found = cand
+        else if (Array.isArray(cand?.definitions) && cand.definitions.length === 1) found = cand.definitions[0]
+      } catch { found = null }
+    }
+    if (!found) {
+      try {
+        const direct = ownLayer.tools?.get?.(name)
+        if (direct?.name === name) found = direct
+      } catch { /* ignore */ }
+    }
+    if (!found) {
+      try {
+        const sources = ownLayer.includes?.values ? [...ownLayer.includes.values()] : []
+        for (const source of sources) {
+          const list = source?.getAll?.(scopeKey) || source?.getAll?.() || []
+          const hit = list.find((d) => d?.name === name)
+          if (hit) { found = hit; break }
+        }
+      } catch { /* ignore */ }
+    }
+    if (found) out.push(found)
+  }
+  return out
 }
 
 /**
@@ -36,9 +107,9 @@ export function isOnDemandSupportedByRoot(rootAllow = null, loaderName = TOOL_LO
  * - Safety protection: when rootAllow excludes load_tools, on-demand folding is disabled entirely
  *   (returns ondemand: []) so tools are never folded behind an unreachable loader.
  */
-export function filterPolicyByRootAllow(policy, rootAllow = null, loaderName = TOOL_LOADER_NAME) {
-  const rawOndemand = Array.isArray(policy?.ondemand) ? policy.ondemand.filter(isRestrictableTool) : []
-  const rawDisabled = Array.isArray(policy?.disabled) ? policy.disabled.filter(isRestrictableTool) : []
+export function filterPolicyByRootAllow(policy, rootAllow = null, loaderName = TOOL_LOADER_NAME, cuaRestrictable = false) {
+  const rawOndemand = Array.isArray(policy?.ondemand) ? policy.ondemand.filter((n) => isRestrictableTool(n, cuaRestrictable)) : []
+  const rawDisabled = Array.isArray(policy?.disabled) ? policy.disabled.filter((n) => isRestrictableTool(n, cuaRestrictable)) : []
   if (!Array.isArray(rootAllow)) {
     return { ondemand: [...new Set(rawOndemand)], disabled: [...new Set(rawDisabled)] }
   }
@@ -310,8 +381,8 @@ export function matchesAnyPattern(name, patterns) {
   return patterns.some((p) => matchesPattern(name, p))
 }
 
-function cleanToolNames(value) {
-  return uniqueStrings(value).filter((n) => isRestrictableTool(n))
+function cleanToolNames(value, cuaRestrictable = false) {
+  return uniqueStrings(value).filter((n) => isRestrictableTool(n, cuaRestrictable))
 }
 
 /**
@@ -320,19 +391,19 @@ function cleanToolNames(value) {
  * Migrates legacy `groups` / `keepAfterCompaction` configs transparently so nothing the
  * user previously configured is silently lost.
  */
-export function normalizePresetPolicy(raw, candidateNames = []) {
+export function normalizePresetPolicy(raw, candidateNames = [], cuaRestrictable = false) {
   if (!raw || typeof raw !== 'object') return { ondemand: [], disabled: [] }
-  let disabled = new Set(cleanToolNames(raw.disabled))
-  let ondemand = new Set(cleanToolNames(raw.ondemand))
+  let disabled = new Set(cleanToolNames(raw.disabled, cuaRestrictable))
+  let ondemand = new Set(cleanToolNames(raw.ondemand, cuaRestrictable))
 
   if (Array.isArray(raw.groups)) {
     for (const g of raw.groups) {
       if (!g || typeof g !== 'object') continue
       const loading = g.loading === 'off' ? 'off' : (g.loading === 'always' ? 'always' : 'ondemand')
-      const members = new Set(cleanToolNames(g.tools))
+      const members = new Set(cleanToolNames(g.tools, cuaRestrictable))
       if (Array.isArray(g.patterns) && candidateNames.length > 0) {
         for (const n of candidateNames) {
-          if (matchesAnyPattern(n, g.patterns) && isRestrictableTool(n)) members.add(n)
+          if (matchesAnyPattern(n, g.patterns) && isRestrictableTool(n, cuaRestrictable)) members.add(n)
         }
       }
       for (const m of members) {
@@ -346,7 +417,7 @@ export function normalizePresetPolicy(raw, candidateNames = []) {
         }
       }
       if (Array.isArray(g.disabled)) {
-        for (const m of cleanToolNames(g.disabled)) {
+        for (const m of cleanToolNames(g.disabled, cuaRestrictable)) {
           disabled.add(m)
           ondemand.delete(m)
         }
@@ -363,11 +434,11 @@ export function normalizePresetPolicy(raw, candidateNames = []) {
  * Compute effective hidden tool names and per-tool visibility reasons for one Agent.
  * Priority (highest first): global deny > preset disabled > ondemand (until loaded in session) > always.
  */
-export function computePolicyState({ globalDeny = [], policy, presetToolNames = [], unlockedTools = new Set(), candidateNames = [] }) {
+export function computePolicyState({ globalDeny = [], policy, presetToolNames = [], unlockedTools = new Set(), candidateNames = [], cuaRestrictable = false }) {
   const policyNorm = policy && Array.isArray(policy.ondemand) && Array.isArray(policy.disabled)
-    ? { ondemand: cleanToolNames(policy.ondemand), disabled: cleanToolNames(policy.disabled) }
-    : normalizePresetPolicy(policy, candidateNames)
-  const globalSet = new Set(cleanToolNames(globalDeny))
+    ? { ondemand: cleanToolNames(policy.ondemand, cuaRestrictable), disabled: cleanToolNames(policy.disabled, cuaRestrictable) }
+    : normalizePresetPolicy(policy, candidateNames, cuaRestrictable)
+  const globalSet = new Set(cleanToolNames(globalDeny, cuaRestrictable))
   const presetDisabled = new Set(policyNorm.disabled)
   const unlockedSet = new Set(unlockedTools ? [...unlockedTools].map(String) : [])
 
@@ -388,7 +459,7 @@ export function computePolicyState({ globalDeny = [], policy, presetToolNames = 
     }
   }
 
-  const hiddenList = [...hidden].filter((n) => isRestrictableTool(n)).sort()
+  const hiddenList = [...hidden].filter((n) => isRestrictableTool(n, cuaRestrictable)).sort()
   return { hidden, hiddenList, reasonMap, ondemandList, ondemandSet, presetDisabled, globalSet, unlockedSet }
 }
 
@@ -429,7 +500,7 @@ export function parseToolCallArgs(raw) {
  * A load_tools call unlocks its `names` once its tool/result commits successfully.
  * Unlocked tools stay unlocked for the rest of this session (including across compaction).
  */
-export function foldExposureFromEvents(events) {
+export function foldExposureFromEvents(events, cuaRestrictable = false) {
   const unlocked = new Set()
   const callsBySeq = new Map()
   const callsById = new Map()
@@ -441,7 +512,7 @@ export function foldExposureFromEvents(events) {
       const name = String(event.data?.name ?? '')
       if (name === TOOL_LOADER_NAME) {
         const rawNames = parseToolCallArgs(event.data?.arguments ?? event.data?.args ?? event.data?.input).names
-        const names = cleanToolNames(rawNames)
+        const names = cleanToolNames(rawNames, cuaRestrictable)
         const info = { names, callId: event.data?.callId, seq }
         callsBySeq.set(seq, info)
         if (info.callId !== undefined) callsById.set(info.callId, info)

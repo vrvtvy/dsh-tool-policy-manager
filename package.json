@@ -1,7 +1,7 @@
 {
   "name": "dsh-tool-policy-manager",
   "version": "0.1.14",
-  "description": "Per-preset tool management for DeepSeek Harness: always-on, lazy-loaded on-demand (load_tools), off and global blacklist modes.",
+  "description": "Per-session-mode tool management for DeepSeek Harness: always-on, lazy-loaded on-demand (load_tools), off per session mode, and global blacklist modes.",
   "type": "module",
   "main": "./index.js",
   "exports": {

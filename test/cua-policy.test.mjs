@@ -5,14 +5,19 @@ import { fileURLToPath } from 'node:url'
 import { join, dirname } from 'node:path'
 import {
   CUA_PACKAGE_NAME,
+  CUA_TOOL_PACKAGE_NAME,
   buildCuaToolDefinitions,
   computePolicyState,
   estimateToolTokens,
   estimatePtcBindingTokens,
   extractCuaDefinitionSnapshots,
   extractCuaRuntimeProfile,
+  extractToolCuaRow,
+  filterPolicyByRootAllow,
+  foldExposureFromEvents,
   isRestrictableTool,
   normalizePresetPolicy,
+  pickOwnLayerCuaDefs,
   resolveCuaDefinitions,
   resolveCuaPresetToolName,
   resolvePresetCuaToolName,
@@ -20,7 +25,87 @@ import {
 
 test('run_code and Agent-own-layer CUA tools are marked non-restrictable', () => {
   for (const n of ['run_code', 'cua', 'cua_run_code']) assert.equal(isRestrictableTool(n), false, n)
+  assert.equal(isRestrictableTool('run_code', true), false, 'run_code stays reserved even in 0.4.1 mode')
+  assert.equal(isRestrictableTool('cua', true), true, 'preset-layer cua is restrictable in 0.4.1 mode')
+  assert.equal(isRestrictableTool('cua_run_code', true), true, 'preset-layer cua_run_code is restrictable in 0.4.1 mode')
   for (const n of ['pwsh', 'read', 'web_search', 'schedule_create', 'mcp__srv__x']) assert.equal(isRestrictableTool(n), true, n)
+})
+
+test('extractToolCuaRow reads per-preset tool-cua exposedTool and skips disabled/nested properly', () => {
+  assert.deepEqual(extractToolCuaRow(null), { configured: false, exposedTool: null })
+  assert.deepEqual(extractToolCuaRow([
+    { name: '@deepseek-ai/dsh-tool-cua', disabled: true, config: { exposedTool: 'cua' } },
+    { name: '@deepseek-ai/dsh-tool-fs' },
+  ]), { configured: false, exposedTool: null })
+  assert.deepEqual(extractToolCuaRow([
+    { name: CUA_TOOL_PACKAGE_NAME, config: { exposedTool: 'cua' } },
+  ]), { configured: true, exposedTool: 'cua' })
+  assert.deepEqual(extractToolCuaRow([
+    { name: CUA_TOOL_PACKAGE_NAME },
+  ]), { configured: true, exposedTool: 'cua_run_code' })
+  assert.deepEqual(extractToolCuaRow([
+    { name: 'cordis:group', config: { plugins: [{ name: CUA_TOOL_PACKAGE_NAME, config: { exposedTool: 'cua' } }] } },
+  ]), { configured: true, exposedTool: 'cua' })
+})
+
+test('policy normalization, filterPolicyByRootAllow and computePolicyState support 0.4.1 CUA folding', () => {
+  const raw = { disabled: ['cua', 'run_code'], ondemand: ['cua_run_code', 'cua'] }
+  assert.deepEqual(normalizePresetPolicy(raw, [], true), { ondemand: ['cua_run_code'], disabled: ['cua'] })
+  assert.deepEqual(normalizePresetPolicy(raw, []), { ondemand: [], disabled: [] })
+
+  const legacyGroup = { groups: [{ loading: 'off', patterns: ['cua*'] }] }
+  assert.deepEqual(normalizePresetPolicy(legacyGroup, ['cua', 'cua_run_code'], true), { ondemand: [], disabled: ['cua', 'cua_run_code'] })
+
+  const rootAllowed = filterPolicyByRootAllow({ ondemand: ['cua'], disabled: ['cua_run_code'] }, ['load_tools', 'cua'], 'load_tools', true)
+  assert.deepEqual(rootAllowed, { ondemand: ['cua'], disabled: [] })
+
+  const cs = computePolicyState({
+    globalDeny: ['cua_run_code'],
+    policy: { ondemand: ['cua'], disabled: [] },
+    unlockedTools: new Set(),
+    cuaRestrictable: true,
+  })
+  assert.ok(cs.hiddenList.includes('cua') && cs.hiddenList.includes('cua_run_code'))
+  assert.equal(cs.reasonMap.get('cua')?.kind, 'ondemandFolded')
+
+  const unlockedCs = computePolicyState({
+    globalDeny: [],
+    policy: { ondemand: ['cua'], disabled: [] },
+    unlockedTools: new Set(['cua']),
+    cuaRestrictable: true,
+  })
+  assert.ok(!unlockedCs.hiddenList.includes('cua'))
+})
+
+test('foldExposureFromEvents unlocks cua on 0.4.1 and ignores it on legacy hosts', () => {
+  const events = [
+    { seq: 1, type: 'tool/call', data: { callId: 'c1', name: 'load_tools', arguments: '{"names":["cua","cua_run_code"]}' } },
+    { seq: 2, type: 'tool/result', data: { callId: 'c1', content: [{ type: 'text', text: 'ok' }] } },
+  ]
+  assert.deepEqual([...foldExposureFromEvents(events, true).unlocked].sort(), ['cua', 'cua_run_code'])
+  assert.equal(foldExposureFromEvents(events).unlocked.size, 0)
+})
+
+test('pickOwnLayerCuaDefs reads own-layer registrations and PtcToolRegistry inclusions without ancestor leakage', () => {
+  const rawCua = { name: 'cua', description: 'raw', parameters: { type: 'object' } }
+  const progEntry = { name: 'cua_run_code', description: 'prog', parameters: { type: 'object' } }
+  const fakeProgramRegistry = { get: (n) => (n === 'cua_run_code' ? progEntry : undefined), getAll: () => [progEntry] }
+
+  // Preset with exposedTool: cua_run_code (registered on preset layer via inclusion)
+  const incLayer = {
+    tools: new Map(),
+    includes: new Map([['prog', fakeProgramRegistry]]),
+    candidate: (name) => (name === 'cua_run_code' ? progEntry : undefined),
+  }
+  assert.deepEqual(pickOwnLayerCuaDefs(incLayer, 'preset-1'), [progEntry])
+
+  // Preset with exposedTool: cua (registered directly on preset layer tools)
+  const regLayer = { tools: new Map([['cua', rawCua]]), includes: new Map() }
+  assert.deepEqual(pickOwnLayerCuaDefs(regLayer, 'preset-2'), [rawCua])
+
+  // Preset without tool-cua -> no CUA even if a hypothetical outer caller had cua
+  const emptyLayer = { tools: new Map(), includes: new Map(), candidate: () => undefined }
+  assert.deepEqual(pickOwnLayerCuaDefs(emptyLayer, 'preset-3'), [])
 })
 
 test('normalizePresetPolicy strips non-restrictable names from flat lists and legacy groups/patterns', () => {
