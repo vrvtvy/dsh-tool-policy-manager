@@ -705,3 +705,89 @@ export function normalizeUiPrefs(raw) {
   const obj = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}
   return { guideCollapsed: obj.guideCollapsed === true }
 }
+
+// ---------------------------------------------------------------------------
+// Shared prompt-section tool bullet filtering (system-prompt/assemble waterfall)
+// ---------------------------------------------------------------------------
+
+const BULLET_LINE_PREFIX_RE = /^\s*(?:[-*•]|\d{1,2}[.)])\s+/
+const TOOL_TOKEN_PREFIX_RE = /^(?:`([^`\n]+)`|\*\*([^*\n]+)\*\*|([A-Za-z_][A-Za-z0-9_-]{1,63}))(?=[\s:：（(]|$)/
+
+/**
+ * Sections that must never be line-filtered: full-prompt replacement sections and identity/persona.
+ */
+export function isProtectedPromptSectionForLineFilter(sectionOrName) {
+  if (sectionOrName && typeof sectionOrName === 'object') {
+    if (sectionOrName.complete === true) return true
+    return isProtectedPromptSectionForLineFilter(sectionOrName.name)
+  }
+  const raw = String(sectionOrName || '')
+  if (!raw) return true
+  const lower = raw.toLowerCase()
+  return lower === 'harness:identity'
+    || lower.startsWith('persona')
+    || lower.startsWith('deployment:persona')
+}
+
+/**
+ * Extract a leading tool identifier from a list/summary line, or null when not a tool entry line.
+ * Accepted shapes:
+ * - `- weather ...`, `* weather: ...`, `1. weather ...`
+ * - `` - `weather` ... ``, `- **weather** ...`
+ * - `` `weather` ... `` (unbulleted ONLY when explicitly backticked)
+ */
+export function extractPromptListToolName(line) {
+  if (typeof line !== 'string' || !line) return null
+  const hasBullet = BULLET_LINE_PREFIX_RE.test(line)
+  const candidate = hasBullet ? line.replace(BULLET_LINE_PREFIX_RE, '') : line
+  const m = TOOL_TOKEN_PREFIX_RE.exec(candidate)
+  if (!m) return null
+  if (!hasBullet && m[1] === undefined) return null
+  const name = String(m[1] ?? m[2] ?? m[3] ?? '').trim()
+  return name || null
+}
+
+/**
+ * Remove bullet/summary lines whose leading tool name is currently policy-hidden.
+ * Non-tool lines are kept verbatim; leftover 3+ blank lines are collapsed only when a line was removed.
+ */
+export function filterHiddenToolLinesFromText(text, hiddenSet) {
+  const hidden = hiddenSet instanceof Set ? hiddenSet : new Set(Array.isArray(hiddenSet) ? hiddenSet : [])
+  if (typeof text !== 'string' || !text || hidden.size === 0) return { text, removed: 0 }
+  const lines = text.split(/\r?\n/)
+  const kept = []
+  let removed = 0
+  for (const line of lines) {
+    const toolName = extractPromptListToolName(line)
+    if (toolName && hidden.has(toolName)) { removed++; continue }
+    kept.push(line)
+  }
+  if (removed === 0) return { text, removed: 0 }
+  const nextText = kept.join('\n').replace(/\n{3,}/g, '\n\n').trim()
+  return { text: nextText, removed }
+}
+
+/**
+ * Filter an assembled system-prompt presentation ({ sections: [...] }) from host
+ * `system/assemble` / `system-prompt/assemble` waterfall, removing bullet lines of
+ * hidden tools from shared sections without touching persona/complete sections.
+ * Returns original references when unchanged.
+ */
+export function filterPromptPresentationSections(assembly, hiddenOrList) {
+  const empty = { result: assembly, changed: false, removed: 0 }
+  if (!assembly || typeof assembly !== 'object' || !Array.isArray(assembly.sections)) return empty
+  const hidden = hiddenOrList instanceof Set ? hiddenOrList : new Set(Array.isArray(hiddenOrList) ? hiddenOrList : [])
+  if (hidden.size === 0) return empty
+  let removedTotal = 0
+  let anyChanged = false
+  const nextSections = assembly.sections.map((section) => {
+    if (!section || typeof section.text !== 'string' || isProtectedPromptSectionForLineFilter(section)) return section
+    const res = filterHiddenToolLinesFromText(section.text, hidden)
+    if (res.removed === 0 || res.text === section.text) return section
+    anyChanged = true
+    removedTotal += res.removed
+    return { ...section, text: res.text }
+  })
+  if (!anyChanged) return empty
+  return { result: { ...assembly, sections: nextSections }, changed: true, removed: removedTotal }
+}

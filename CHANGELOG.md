@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.1.15] - 2026-12-31
+
+### 新增 / Features
+
+- **共享提示词段落工具摘要行过滤**：通过宿主 `system-prompt/assemble` waterfall 在每个 Agent 作用域挂载轻量监听器，动态识别任意共享系统提示词段落（如 `dsh-free-search` 的 `free-search:engines`）中以精确工具名开头的列表摘要行（`- name …` / `` - `name` … `` / `- **name** …` 等），当该工具处于按需未加载、本模式关闭或全局黑名单状态时自动摘除对应行、保留其余规则文本；工具经 `load_tools` 加载或恢复常驻后自动还原。人设及 `complete: true` 段落受保护不受影响。
+
 ## [0.1.14] - 2026-12-29
 
 ### 兼容性适配 / Compatibility

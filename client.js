@@ -9,7 +9,7 @@ window.__ModuleLoader__.load({
     const ZH = {
       nav: '工具策略',
       title: '工具策略管理',
-      versionTag: '0.1.14',
+      versionTag: '0.1.15',
       subtitle: '按会话模式分别管理工具：常驻（直接给模型完整参数）、按需（平时只给一句话目录，模型用 load_tools 按需加载）、关闭（在当前会话模式禁用）、全局黑名单（所有会话模式硬封死）。所有修改先进入草稿，点「保存并应用」后立即生效并长期保存。',
       guideTitle: '30 秒看懂：常驻 / 按需 / 关闭 / 全局黑名单',
       guideCollapse: '收起说明',
@@ -151,7 +151,7 @@ window.__ModuleLoader__.load({
     const EN = {
       nav: 'Tool Policy',
       title: 'Tool Policy',
-      versionTag: '0.1.14',
+      versionTag: '0.1.15',
       subtitle: 'Manage tools per session mode: Always-on (full schemas sent every turn), On-demand (only a one-line catalog until the model loads them via load_tools), Off (disabled in this session mode), and Global blacklist (hard-blocked in every session mode). Edits are kept as a draft until you click Save & Apply.',
       guideTitle: '30-second guide: Always-on / On-demand / Off / Global blacklist',
       guideCollapse: 'Hide guide',

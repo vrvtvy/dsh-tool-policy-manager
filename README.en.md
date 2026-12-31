@@ -30,6 +30,7 @@ Priority order: **Global blacklist > Off in mode > On-demand > Always-on**. `run
 3. Calling an unloaded on-demand tool directly is intercepted by a guard with clear instructions to call `load_tools` first. Passing always-on or already-loaded names gets a clear "just call it" reply instead of redundant schema dumps.
 4. Unlocked tools stay unlocked for the rest of that session — restored automatically on resume/fork/restart and kept across context compaction by folding existing `tool/call` and `tool/result` session log events (no custom session events written).
 5. Matching `tool:*` / `mcp:*` system prompt guidance sections are masked only inside that Agent's scope while tools are off/folded and restored automatically when loaded.
+6. **Tool summary lines inside shared prompt sections**: via the official `system-prompt/assemble` waterfall (scoped per Agent), bullet/summary lines whose leading tool name (e.g. `- weather ...` in `dsh-free-search`'s `free-search:engines` section) belongs to a currently hidden tool (unloaded on-demand, Off, or Blacklist) are stripped while all non-tool lines are preserved verbatim. Lines are restored automatically on `load_tools` unlock or Always-on. Persona and `complete: true` sections are never line-filtered.
 
 ## Screenshots
 
@@ -56,7 +57,7 @@ dsh plugin add dsh-tool-policy-manager
 pnpm may ignore releases younger than 24 hours; pin the version when trying a brand-new release immediately:
 
 ```sh
-dsh plugin add dsh-tool-policy-manager@0.1.14
+dsh plugin add dsh-tool-policy-manager@0.1.15
 ```
 
 From GitHub Release: download `dsh-tool-policy-manager-<version>.tgz` from the release assets and install it via `dsh plugin add <path-to-tgz>`.

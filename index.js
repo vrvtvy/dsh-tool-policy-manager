@@ -18,6 +18,7 @@ import {
   estimatePtcBindingTokens,
   extractCuaDefinitionSnapshots,
   extractCuaRuntimeProfile,
+  filterPromptPresentationSections,
   filterPolicyByRootAllow,
   foldExposureFromEvents,
   isRestrictableTool,
@@ -1504,6 +1505,20 @@ export function createPolicyEngine(ctx, options = {}) {
         })
         if (typeof offSession === 'function') st.cleanups.push(offSession)
       } catch { /* session listener optional */ }
+      try {
+        // Filter hidden tool summary lines out of shared prompt sections (e.g. free-search:engines)
+        // via the host's official system-prompt/assemble waterfall. Reads st.cs live so load_tools
+        // unlocks (or policy changes) restore/refresh lines on the very next model step.
+        const offPromptFilter = agent.ctx.on('system-prompt/assemble', async (_assembly, _context, next) => {
+          const nextAssembly = await next()
+          try {
+            return filterPromptPresentationSections(nextAssembly, st.cs?.hidden).result
+          } catch {
+            return nextAssembly
+          }
+        })
+        if (typeof offPromptFilter === 'function') st.cleanups.push(offPromptFilter)
+      } catch { /* prompt waterfall listener optional */ }
       applyAgent(st)
       if (st.presetId) {
         void refreshPoolForPreset(st.presetId).then(() => { if (states.has(agent)) applyAgent(st) })

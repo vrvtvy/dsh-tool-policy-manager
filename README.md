@@ -32,6 +32,7 @@
 3. **防呆引导**：模型如果直接调用尚未加载的按需工具，执行守卫会拦截并提示它先调用 `load_tools` 加载；若误传了常驻工具或重复加载已加载工具，会明确告知直接调用即可。
 4. **会话内持续有效**：一旦加载成功，在本次会话剩余时间内保持可用；重启恢复、fork 会话、上下文压缩后都会根据会话日志自动恢复已加载记录（纯读取既有 `tool/call`、`tool/result` 事件，不写入自定义会话事件）。
 5. **提示词段落同步收起/恢复**：某工具被关闭或按需收起时，对应的 `tool:*` / `mcp:*` 提示词说明段落一并局部隐藏（只在该 Agent 作用域覆盖，不改全局原型），工具恢复或加载后自动还原。
+6. **共享提示词段落的工具摘要行同步过滤**：像 `dsh-free-search` 的 `free-search:engines` 这类把多个工具汇总成 `- 工具名 一句话` 列表写进同一个系统提示词段落的插件，其段落不受上述专属段落规则约束。本插件通过宿主官方 `system-prompt/assemble` 组装瀑布（Agent 作用域）实时过滤：凡行首匹配到当前被策略隐藏（按需未加载 / 关闭 / 全局黑名单）的精确工具名的列表行会被摘除，非工具行（标题、引擎规则、说明文字）原样保留；`load_tools` 加载或恢复为常驻后该行自动还原。人设段落（`persona*` / `deployment:persona*` / `harness:identity`）与 `complete: true` 的整段提示词不做行过滤。
 
 ## 界面预览
 
@@ -58,7 +59,7 @@ dsh plugin add dsh-tool-policy-manager
 刚发布 24 小时内的版本可能被 pnpm 的最小发布时间策略跳过，此时请显式指定版本号：
 
 ```sh
-dsh plugin add dsh-tool-policy-manager@0.1.14
+dsh plugin add dsh-tool-policy-manager@0.1.15
 ```
 
 ### 从 GitHub Release 安装
