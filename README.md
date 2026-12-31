@@ -1,12 +1,14 @@
 # 工具策略管理（dsh-tool-policy-manager）
 
-让 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）按需给模型注入工具，能省点 token，每个工具有四个状态：常驻、按需懒加载、关闭、黑名单，按会话模式配置。
+让 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）按会话模式管理工具，给模型按需加载工具、节省上下文 token。每个工具有四个状态：常驻、按需懒加载、关闭、全局黑名单；把低频工具设为按需懒加载工具后，模型通过 `load_tools` 按需加载工具，需要时才读取完整参数。黑名单可用来封禁插件设置中无法关闭的注入工具。
 
 对于某些流氓插件注入的工具（插件本身挺好用，但会注入一些无关工具，还没法通过插件设置页关闭的），可以直接拉进全局黑名单，让它在所有会话模式中都永世不得注入。
 
 - 包名：`dsh-tool-policy-manager`
 - 英文说明：[README.en.md](README.en.md)
 - 许可证：[MIT](LICENSE)
+
+[![awesome · DSH plugin](https://awesome-dsh-plugin.com/badge.svg)](https://awesome-dsh-plugin.com) [![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
 
 ## 功能简介
 
@@ -33,15 +35,15 @@
 
 ## 界面预览
 
-- **顶部吸顶保存栏与使用引导**：只针对当前会话模式的四态策略、三步上手示例。
+- **顶部吸顶保存栏与使用引导**：展示当前版本徽标与「按会话模式」四态策略说明、三步上手示例。
 
   ![顶部吸顶保存栏与引导说明](docs/assets/01-overview-guide.png)
 
-- **会话模式切换与统计筛选卡**：点击卡片即可筛选并滚动到对应工具列表。
+- **会话模式切换与统计筛选卡**：标签直接显示「智能体模式」「聊天模式」「传统模式」等会话模式名称（下方标注具体模式 ID），点击统计卡即可筛选并滚动到对应工具列表。
 
   ![会话模式切换与统计筛选卡](docs/assets/02-preset-stats.png)
 
-- **按插件分类的工具列表**：中文插件名与中文描述、单工具与整包 Token 占用估算、包级状态标识和整包批量操作一目了然。
+- **按插件分类的工具列表**：标题显示当前会话模式名称与 ID（如 `智能体模式 (ptc)`），附 PTC / CUA 折叠说明；中文插件名与描述、单工具与整包 Token 估算、包级状态标识和整包批量操作集中呈现。
 
   ![按插件分类的工具列表](docs/assets/03-plugin-categories.png)
 

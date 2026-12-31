@@ -1,12 +1,14 @@
 # Tool Policy Manager (`dsh-tool-policy-manager`)
 
-This plugin lets [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH) inject tools for the model on demand to save tokens. Each tool has four states: Always-on, On-demand (lazy-loaded), Off, and Blacklist, configured per session mode (agent preset).
+Manage tools per session mode in [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH) to load tools on demand for the model and save context tokens. Each tool has four states: Always-on, On-demand (lazy-loaded), Off, and Global blacklist; set infrequent tools as on-demand lazy-loaded tools so the model loads them via `load_tools` only when their full schemas are needed. The global blacklist blocks plugin-injected tools that cannot be disabled in plugin settings.
 
 For tools injected by unruly plugins (plugins that are useful in themselves, but inject unrelated tools and cannot be turned off in the plugin's own settings page), just pull them into the global blacklist so they are never injected in any session mode again.
 
 - npm package: `dsh-tool-policy-manager`
 - 中文说明：[README.md](README.md)
 - License: [MIT](LICENSE)
+
+[![awesome · DSH plugin](https://awesome-dsh-plugin.com/badge.svg)](https://awesome-dsh-plugin.com) [![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
 
 ## Modes
 
@@ -31,15 +33,15 @@ Priority order: **Global blacklist > Off in mode > On-demand > Always-on**. `run
 
 ## Screenshots
 
-- **Sticky save bar and collapsible guide**: understand the four modes in 30 seconds.
+- **Sticky save bar and collapsible guide**: version badge plus the four per-session-mode states explained in 30 seconds.
 
   ![Sticky save bar and guide](docs/assets/01-overview-guide.png)
 
-- **Session mode selector and clickable stat cards**: click a card to filter and scroll to matching tools.
+- **Session mode selector and clickable stat cards**: tabs show friendly session mode names (such as Agent Mode / Chat Mode) with the exact mode ID below; click a stat card to filter and scroll to matching tools.
 
   ![Session mode selector and stat cards](docs/assets/02-preset-stats.png)
 
-- **Tool list grouped by plugin package**: localized plugin names and descriptions, per-tool and per-package token estimates, package enablement badges and bulk actions.
+- **Tool list grouped by plugin package**: title shows the active session mode and ID (e.g. 智能体模式 (ptc)) with PTC / CUA folding notes, localized plugin names and descriptions, per-tool and per-package token estimates, and package bulk actions.
 
   ![Tool list by plugin package](docs/assets/03-plugin-categories.png)
 
